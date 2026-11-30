@@ -1,0 +1,78 @@
+# Baut die Delfino-Firmware fuer den M5StickS3 und legt sie ins feste Release "delfino-firmware".
+# Der Stick holt sich dort ueber Einstellungen -> Update die neueste Version.
+name: Delfino – Firmware bauen
+
+on:
+  push:
+    branches: [main]
+    paths: ['delfino/firmware/**', '.github/workflows/delfino-firmware.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: delfino-firmware
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.arduino15
+            ~/Arduino/libraries
+          key: arduino-m5stack-${{ runner.os }}-v1
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - name: Boardpaket und Bibliothek installieren
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls https://static-cdn.m5stack.com/resource/arduino/package_m5stack_index.json
+          arduino-cli core update-index
+          arduino-cli core install m5stack:esp32
+          arduino-cli lib update-index
+          arduino-cli lib install M5Unified
+          FQBN=$(arduino-cli board listall --format json | jq -r '[.boards[] | select(.name | test("sticks3"; "i"))][0].fqbn')
+          echo "Gefundenes Board: $FQBN"
+          if [ -z "$FQBN" ] || [ "$FQBN" = "null" ]; then
+            echo "StickS3 nicht im Boardpaket gefunden. Verfuegbare M5-Sticks:"
+            arduino-cli board listall | grep -i stick || true
+            exit 1
+          fi
+          echo "FQBN=$FQBN" >> "$GITHUB_ENV"
+
+      - name: Kompilieren
+        run: |
+          S=delfino/firmware/delfino
+          V=$(tr -d ' \r\n' < $S/VERSION)
+          IFS=. read -r MA MI PA <<< "$V"
+          BUILD=$((MA * 10000 + MI * 100 + PA))   # 3.4.2 -> 30402: steigt mit jeder Version
+          echo "FWNAME=$V" >> "$GITHUB_ENV"; echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          printf '#define FW_VERSION %s\n#define FW_NAME "%s"\n' "$BUILD" "$V" > $S/version.h
+          cat $S/version.h
+          arduino-cli compile --fqbn "$FQBN" --output-dir build $S
+          ls -la build
+
+      - name: Release veroeffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/delfino.ino.bin firmware.bin
+          # Zeile 1: Build-Nummer (vergleicht der Stick), Zeile 2: sichtbare Version
+          printf '%s\n%s\n' "$BUILD" "$FWNAME" > version.txt
+          # festes Release, aus dem der Stick laedt
+          if ! gh release view delfino-firmware >/dev/null 2>&1; then
+            gh release create delfino-firmware --title "Delfino Firmware (aktuell)" --notes "Wird bei jeder Version ersetzt. Aenderungen: delfino/CHANGELOG.md" --latest=false
+          fi
+          gh release upload delfino-firmware firmware.bin version.txt --clobber
+          gh release edit delfino-firmware --title "Delfino Firmware (aktuell: $FWNAME)"
+          # dazu ein Release je Version als Archiv
+          if gh release view "delfino-v$FWNAME" >/dev/null 2>&1; then gh release delete "delfino-v$FWNAME" --cleanup-tag -y; fi
+          gh release create "delfino-v$FWNAME" firmware.bin version.txt --title "Delfino $FWNAME" \
+            --notes "Build $BUILD aus ${{ github.sha }}. Aenderungen: delfino/CHANGELOG.md" --latest=false

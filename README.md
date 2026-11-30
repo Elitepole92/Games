@@ -4,7 +4,7 @@
 |---|---|---|
 | `medienhamster/` | **Medienhamster 3D** – 3D-Backstage-Abenteuer mit dem Medienhamster aus Backstage Brawl. Level 1 „Katakomben der Messe“ (ca. 450 m), Level 2 „Mainstage“ mit Endgegner „Der Rigger“. | v1.0 |
 | `backstage-rallye/` | **Backstage Rallye** – 2D-Rennen durch die Halle: Start auf dem Hubwagen, mit XP aufsteigen zum Stapler und Teleskopsteiger. Fahrer: ITler, Hallenmeister, Medien Hamster, Headrigger. 1 Spieler gegen CPU, 2 Spieler im Split-Screen, Touch fürs iPhone/iPad. Läuft auch per `file://`. | v1.0 |
-| `delfino/` | **Delfino** – Pixel-Tamagotchi (Delfino, Orki, Schildi; der Medien Hamster ist versteckt) für Handy und M5StickS3. Offline spielbar, Mitteilungen, anonyme Statistik. Die Stick-Firmware lebt weiter im Repo `Elitepole92/delfino`. | 3.4.1 |
+| `delfino/` | **Delfino** – Pixel-Tamagotchi (Delfino, Orki, Schildi; der Medien Hamster ist versteckt) für Handy und M5StickS3. Offline spielbar, Mitteilungen, anonyme Statistik. Firmware für den Stick unter `delfino/firmware/`. | 3.4.2 |
 
 Jedes Spiel liegt in einem eigenen Unterordner und ist unter `https://elitepole92.github.io/Games/<ordner>/` erreichbar.
 Lokal testen: Ordner mit einem kleinen Webserver öffnen, z. B. `npx serve .`, dann `/medienhamster/` aufrufen (ES-Module brauchen einen Server, `file://` geht nicht).
@@ -55,8 +55,10 @@ Eigenes, neues Rennspiel im Browser (unabhängig von Backstage Brawl): Zwei Fahr
 
 ## Delfino – Aufbau
 
-- `delfino/index.html` – das komplette Spiel (Logik und Zeichnen identisch mit der Stick-Firmware), wird aus dem Repo `Elitepole92/delfino` gebaut
+- `delfino/firmware/delfino/` – Arduino-Sketch für den M5StickS3 (Quelle der Spiel-Logik); Version in `VERSION`
+- `.github/workflows/delfino-firmware.yml` – baut die Firmware bei jeder Änderung und legt sie ins feste Release `delfino-firmware` (dort holt sich der Stick per Einstellungen → Update die neue Version; jede Version zusätzlich als `delfino-vX.Y.Z`)
+- `delfino/index.html` – das komplette Spiel fürs Handy (Logik und Zeichnen identisch mit dem Sketch)
 - `delfino/sw.js`, `manifest.webmanifest`, `icon.png` – Offline-App und Hinweis bei neuer Version
 - `delfino/statistik.html` – Auswertung der anonymen Statistik (nicht verlinkt): https://elitepole92.github.io/Games/delfino/statistik.html
 - Statistik wie bei Backstage Brawl: Firestore-Projekt `posmaster-1fb94`, Dokumente `sync/delfisJJMMnn` (pro Monat, in Teilen). Gesendet wird nur von github.io aus.
-- Versionen und Änderungen: `CHANGELOG.md` im Repo `Elitepole92/delfino`.
+- Versionen und Änderungen: `delfino/CHANGELOG.md`. Für ein Update die Version in `delfino/firmware/delfino/VERSION` erhöhen (der Stick vergleicht die daraus berechnete Build-Nummer).
