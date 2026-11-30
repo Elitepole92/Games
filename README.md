@@ -4,6 +4,7 @@
 |---|---|---|
 | `medienhamster/` | **Medienhamster 3D** – 3D-Backstage-Abenteuer mit dem Medienhamster aus Backstage Brawl. Level 1 „Katakomben der Messe“ (ca. 450 m), Level 2 „Mainstage“ mit Endgegner „Der Rigger“. | v1.0 |
 | `backstage-rallye/` | **Backstage Rallye** – 2D-Rennen durch die Halle: Start auf dem Hubwagen, mit XP aufsteigen zum Stapler und Teleskopsteiger. Fahrer: ITler, Hallenmeister, Medien Hamster, Headrigger. 1 Spieler gegen CPU, 2 Spieler im Split-Screen, Touch fürs iPhone/iPad. Läuft auch per `file://`. | v1.0 |
+| `delfino/` | **Delfino** – Pixel-Tamagotchi (Delfino, Orki, Schildi; der Medien Hamster ist versteckt) für Handy und M5StickS3. Offline spielbar, Mitteilungen, anonyme Statistik. Die Stick-Firmware lebt weiter im Repo `Elitepole92/delfino`. | 3.4.1 |
 
 Jedes Spiel liegt in einem eigenen Unterordner und ist unter `https://elitepole92.github.io/Games/<ordner>/` erreichbar.
 Lokal testen: Ordner mit einem kleinen Webserver öffnen, z. B. `npx serve .`, dann `/medienhamster/` aufrufen (ES-Module brauchen einen Server, `file://` geht nicht).
@@ -51,3 +52,11 @@ Eigenes, neues Rennspiel im Browser (unabhängig von Backstage Brawl): Zwei Fahr
 | Spezial | `S` (oder `F`) | `↓` (oder `K`) |
 
 `Esc` Pause, `M` Ton. **1 Spieler** gegen die CPU (Leicht/Mittel/Schwer, Bestzeit wird lokal gespeichert) oder **2 Spieler** an einer Tastatur im geteilten Bildschirm. **iPhone/iPad:** Gas automatisch, links Bremse, rechts Sprung und Spezial; im Querformat, über *Teilen → Zum Home-Bildschirm* als Vollbild-App. Keine Online-Anbindung, keine Schlüssel – läuft komplett offline.
+
+## Delfino – Aufbau
+
+- `delfino/index.html` – das komplette Spiel (Logik und Zeichnen identisch mit der Stick-Firmware), wird aus dem Repo `Elitepole92/delfino` gebaut
+- `delfino/sw.js`, `manifest.webmanifest`, `icon.png` – Offline-App und Hinweis bei neuer Version
+- `delfino/statistik.html` – Auswertung der anonymen Statistik (nicht verlinkt): https://elitepole92.github.io/Games/delfino/statistik.html
+- Statistik wie bei Backstage Brawl: Firestore-Projekt `posmaster-1fb94`, Dokumente `sync/delfisJJMMnn` (pro Monat, in Teilen). Gesendet wird nur von github.io aus.
+- Versionen und Änderungen: `CHANGELOG.md` im Repo `Elitepole92/delfino`.

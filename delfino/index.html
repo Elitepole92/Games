@@ -1,0 +1,1375 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Delfino</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Delfino">
+<meta name="theme-color" content="#062033">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+/* Ein Stick in der Hand: Gehaeuse mit Display, darunter die zwei Tasten wie am M5StickS3 */
+:root {
+  --sea-top: #0b3a5c; --sea-deep: #031623; --shell: #f26a21; --shell-dk: #b94a0c; --shell-hi: #ff9a5a;
+  --key: #18202c; --key-hi: #2a3546; --ink: #fff6ee; --dim: #9fc3d9; --ok: #5be37d;
+  --font: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: radial-gradient(120% 80% at 50% 0%, var(--sea-top), var(--sea-deep) 70%) fixed, var(--sea-deep);
+  color: var(--ink); font: 15px/1.4 var(--font); overflow: hidden; touch-action: manipulation;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+}
+.shell {
+  background: linear-gradient(160deg, var(--shell-hi), var(--shell) 30%, var(--shell) 70%, var(--shell-dk));
+  border-radius: 34px; padding: 16px 16px 20px; box-shadow: inset 0 -6px 0 var(--shell-dk), 0 18px 40px rgba(0,0,0,.45);
+  display: flex; flex-direction: column; align-items: center; gap: 16px;
+}
+.bezel { background: #07090d; border-radius: 18px; padding: 10px; }
+canvas {
+  display: block; image-rendering: pixelated; border-radius: 6px; background: #0b3a5c;
+  width: min(62vw, calc((100svh - 270px) * 0.5625), 300px); aspect-ratio: 135 / 240; height: auto;
+}
+.keys { display: flex; align-items: center; justify-content: center; gap: 30px; width: 100%; }
+.key { display: grid; justify-items: center; gap: 5px; font-weight: 700; font-size: 11px; letter-spacing: .14em; color: rgba(255,255,255,.95); }
+.key small { font-weight: 600; letter-spacing: .04em; font-size: 10px; opacity: .85; }
+.key button {
+  border: 0; border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--key-hi), var(--key));
+  color: #fff; font: 800 22px var(--font); box-shadow: 0 5px 0 rgba(0,0,0,.4); cursor: pointer;
+}
+#a { width: 82px; height: 82px; }
+#b { width: 60px; height: 60px; font-size: 18px; }
+.key button:active, .key button.down { transform: translateY(4px); box-shadow: 0 1px 0 rgba(0,0,0,.4); }
+.extras { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.pill {
+  border: 1px solid rgba(159,195,217,.35); background: rgba(3,22,35,.55); color: var(--ink); border-radius: 999px;
+  padding: 9px 16px; font: 600 14px var(--font); cursor: pointer;
+}
+.pill.on { border-color: var(--ok); color: var(--ok); }
+.pill[hidden] { display: none; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.update {
+  position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 10px); z-index: 5;
+  border: 0; border-radius: 999px; padding: 11px 18px; background: #ffcf4a; color: #062033; font: 700 14px var(--font);
+  box-shadow: 0 8px 24px rgba(0,0,0,.4); cursor: pointer; max-width: calc(100vw - 32px);
+}
+.overlay { position: fixed; inset: 0; z-index: 9; background: rgba(2,12,20,.82); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.overlay[hidden] { display: none; }
+.card { background: #0e2a40; border: 1px solid rgba(159,195,217,.35); border-radius: 22px; padding: 20px 20px 16px; max-width: 360px; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+.card h2 { margin: 0 0 10px; font-size: 19px; }
+.card ol { margin: 0 0 10px; padding-left: 20px; }
+.card li { margin: 6px 0; }
+.card p { margin: 0 0 14px; color: var(--dim); font-size: 13.5px; }
+.card .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.hint { color: var(--dim); font-size: 12.5px; text-align: center; max-width: 34ch; margin: 0; }
+@media (prefers-reduced-motion: reduce) { .key button:active, .key button.down { transform: none; } }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="bezel"><canvas id="lcd" width="540" height="960" aria-label="Spiel-Display"></canvas></div>
+  <div class="keys">
+    <div class="key"><button id="a" aria-label="Taste A: ausführen">A</button>OK</div>
+    <div class="key"><button id="b" aria-label="Taste B: weiter, lang drücken: Menü">B</button>WEITER<small>lang: Menü</small></div>
+  </div>
+</div>
+<div class="extras">
+  <button class="pill" id="motion">Schütteln einschalten</button>
+  <button class="pill" id="notif" hidden>Mitteilungen einschalten</button>
+</div>
+<button class="update" id="update" hidden>Neue Version da – antippen zum Laden</button>
+<div class="overlay" id="install" hidden>
+  <div class="card" role="dialog" aria-labelledby="inst-t">
+    <h2 id="inst-t">Delfino aufs iPhone holen</h2>
+    <ol>
+      <li>Tippe unten in Safari auf das <b>Teilen-Symbol</b> (Quadrat mit Pfeil nach oben).</li>
+      <li>Scrolle im Menü und wähle <b>„Zum Home-Bildschirm“</b>.</li>
+      <li>Tippe oben rechts auf <b>„Hinzufügen“</b>.</li>
+    </ol>
+    <p>Danach startet Delfino wie eine App, auch ohne Internet, und du kannst Mitteilungen erlauben.</p>
+    <div class="row"><button class="pill" id="inst-ok">Verstanden</button><button class="pill" id="inst-never">Nicht mehr zeigen</button></div>
+  </div>
+</div>
+<div class="overlay" id="askn" hidden>
+  <div class="card" role="dialog" aria-labelledby="askn-t">
+    <h2 id="askn-t">Mitteilungen erlauben?</h2>
+    <p>Dann sagt dir Delfino Bescheid, wenn er Hunger hat oder sich langweilt.</p>
+    <div class="row"><button class="pill" id="askn-yes">Ja, gerne</button><button class="pill" id="askn-no">Später</button></div>
+  </div>
+</div>
+<p class="hint" id="hint">Tipp: In Safari über Teilen → „Zum Home-Bildschirm“ wird Delfino zur App. Das Spiel zählt anonym mit (ohne Namen, ohne Cookies).</p>
+<script>
+const FW_VERSION = 0;
+const FW_NAME = '3.4.1';
+// ===== TAMA CORE (Logik + Zeichnen, 135x240 hochkant) – identisch mit dem Sketch =====
+const rgb = (r, g, b) => ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+const C = {
+  BG: rgb(0x0b, 0x3a, 0x5c), BGS: rgb(0x05, 0x1c, 0x2e), BGN: rgb(0x08, 0x2b, 0x47), PANEL: rgb(0x06, 0x22, 0x38),
+  BODY: rgb(0x6e, 0xb6, 0xe6), FIN: rgb(0x3f, 0x86, 0xc0), BELLY: rgb(0xd8, 0xee, 0xfa),
+  SICK: rgb(0x9c, 0xc9, 0x8f), SICKFIN: rgb(0x6f, 0x9e, 0x63), DEAD: rgb(0x8a, 0x93, 0xa3), DEADFIN: rgb(0x6d, 0x75, 0x84),
+  ORCA: rgb(0x1f, 0x24, 0x2e), ORCAB: rgb(0xf2, 0xf5, 0xf8), ORCASICK: rgb(0x2f, 0x4d, 0x3a), MOUTHL: rgb(0xc0, 0xc8, 0xd0),
+  SHELL: rgb(0x6b, 0x9e, 0x3c), SHELLD: rgb(0x4a, 0x73, 0x28), SKIN: rgb(0x9c, 0xc4, 0x6a), TBELLY: rgb(0xe8, 0xd8, 0x8c),
+  SHELLSICK: rgb(0x8f, 0x9a, 0x5a), SKINSICK: rgb(0xc8, 0xd2, 0x9c),
+  EYE: rgb(0x0a, 0x14, 0x22), WHITE: rgb(0xff, 0xff, 0xff), OK: rgb(0x5b, 0xe3, 0x7d), LOW: rgb(0xff, 0x5a, 0x5f),
+  TXT: rgb(0xe8, 0xed, 0xf5), DIM: rgb(0x8f, 0xb4, 0xd0), SEL: rgb(0xff, 0xcf, 0x4a), CHEEK: rgb(0xff, 0x8f, 0xa3),
+  BUBBLE: rgb(0x9f, 0xd8, 0xf5), PLA: rgb(0xd6, 0xec, 0xf2), CAP: rgb(0xff, 0x5a, 0x5f), BAG: rgb(0xee, 0xf1, 0xf4),
+  FOOD: rgb(0xff, 0x9f, 0x43), PLAY: rgb(0xb8, 0xa4, 0xff), WIENER: rgb(0xe0, 0x74, 0x52), COOKIE: rgb(0xdd, 0xb2, 0x6a), SADDLE: rgb(0x9a, 0xa4, 0xb4),
+  BALLBG: rgb(0x1c, 0x12, 0x30), BALLWIN: rgb(0x1a, 0x2f, 0x8a), HELM: rgb(0x22, 0x24, 0x2a), HELMB: rgb(0x48, 0x4c, 0x58), HELMS: rgb(0x7a, 0x80, 0x90), HAIR: rgb(0x3a, 0x1f, 0x2e),
+  SKINF: rgb(0xe8, 0xb8, 0x8c), SHADOW: rgb(0x9b, 0x5f, 0xd0), LIPS: rgb(0xd0, 0x2a, 0x4a), GOLD: rgb(0xf2, 0xc1, 0x4e),
+  BLOUSE: rgb(0x7b, 0x3f, 0xa0), VEST: rgb(0xff, 0x7a, 0x1a), VESTY: rgb(0xe6, 0xf2, 0x2a), REFL: rgb(0xd8, 0xe0, 0xe8), CLOTH: rgb(0x5a, 0x14, 0x2a),
+  ORB: rgb(0x9f, 0xa8, 0xff), ORB2: rgb(0xd8, 0xc8, 0xff), GLOVE: rgb(0x8a, 0x8f, 0x9c), GLOVE2: rgb(0x5c, 0x61, 0x6e),
+  HFUR: rgb(0xe8, 0xa0, 0x5a),
+  HFURD: rgb(0xc9, 0x80, 0x40),
+  HCREAM: rgb(0xf8, 0xe4, 0xc4),
+  HPINK: rgb(0xff, 0x9f, 0xb3),
+  HPINKD: rgb(0xf0, 0x6f, 0x8a),
+  HVEST: rgb(0xff, 0x5f, 0xa8),
+  HVESTD: rgb(0xd8, 0x3f, 0x88),
+  HMOUTH: rgb(0x6a, 0x3a, 0x2a),
+  HFURS: rgb(0xc8, 0xc0, 0x80),
+  HFURSD: rgb(0xa8, 0xa0, 0x60),
+  CASE: rgb(0x1e, 0x20, 0x26),
+  ALU: rgb(0xc4, 0xcc, 0xd6),
+  ALUD: rgb(0x8e, 0x96, 0xa2),
+  GAFFA: rgb(0xd6, 0xd4, 0xc8),
+  MARK: rgb(0x2a, 0x2a, 0x30),
+  WHEEL: rgb(0x2a, 0x6a, 0xe0),
+  MWALL: rgb(0x1a, 0x1f, 0x2e),
+  MWALL2: rgb(0x22, 0x28, 0x3a),
+  CARPET: rgb(0x3a, 0x44, 0x5a),
+  CARPETL: rgb(0x55, 0x60, 0x78),
+  TRUSS: rgb(0xb0, 0xb8, 0xc4),
+  LAMP: rgb(0x16, 0x16, 0x1a),
+  WARM: rgb(0xff, 0xe0, 0x9a),
+  MAG: rgb(0xff, 0x5f, 0xd0),
+  CYAN: rgb(0x5f, 0xe8, 0xff),
+  TV: rgb(0x0c, 0x0c, 0x10),
+  SCR1: rgb(0x1f, 0x6f, 0xc8),
+  SCR2: rgb(0x14, 0x22, 0x3a),
+  BANNER: rgb(0xf2, 0xf4, 0xf8),
+  DESK: rgb(0xe6, 0xe8, 0xee),
+  DESKD: rgb(0xb8, 0xbc, 0xc8),
+  COFFEE: rgb(0x6b, 0x3e, 0x1f),
+  FILTER: rgb(0xe0, 0xa0, 0x50),
+  EMBER: rgb(0xff, 0x6a, 0x2a), CASH: rgb(0x5a, 0xb8, 0x5a), CASHL: rgb(0xa8, 0xe0, 0x9a), NET: rgb(0xc4, 0xa8, 0x6a), NETD: rgb(0x6e, 0x58, 0x34)
+};
+const I = { FORK: 0, PAD: 1, MOON: 2, SUN: 3, ROD: 4, KIT: 5, HEART: 6, BOLT: 7, CLOCK: 8, BALL: 9, WIENER: 10, COOKIE: 11,
+  NEWG: 12, FAST: 13, SPK: 14, WAVE: 15, BATT: 16, WIFI: 17, DL: 18, BACK: 19, CHECK: 20, CROSSX: 21, CUP: 22, CIG: 23, BROOM: 24, PARTY: 25, HELP: 26 };
+const ICONS = [
+  ['#.#.#...##.', '#.#.#..###.', '#.#.#..###.', '#####..###.', '.###...###.', '..#.....#..', '..#.....#..', '..#.....#..', '..#.....#..'],
+  ['..########..', '.##########.', '###.####.###', '##...##.#.##', '###.####.###', '############', '####....####', '.##......##.'],
+  ['....###.####', '..####....#.', '.####....#..', '.####...####', '.####.......', '.#####...##.', '..########..', '....####....'],
+  ['.....#.....', '.#.......#.', '...#####...', '..#######..', '#.#######.#', '..#######..', '...#####...', '.#.......#.', '.....#.....'],
+  ['..........##.', '.........#..#', '........#...#', '.......#....#', '......#.....#', '....###.....#', '...###....#.#', '..##.......##', '.##..........'],
+  ['....####....', '....#..#....', '############', '#####..#####', '###......###', '###......###', '#####..#####', '############'],
+  ['.##...##.', '####.####', '#########', '.#######.', '..#####..', '...###...', '....#....'],
+  ['....##.', '...##..', '..##...', '.#####.', '...##..', '..##...', '.##....', '#......'],
+  ['..###..', '.#...#.', '#..#..#', '#..##.#', '#.....#', '.#...#.', '..###..'],
+  ['...####...', '.########.', '##..######', '#..#######', '##########', '##########', '.########.', '...####...'],
+  ['.##############.', '################', '.##############.'],
+  ['..####..', '.######.', '##.#####', '#####.##', '###.####', '######.#', '.##.###.', '..####..'],
+  ['..#####..', '.#.....#.', '#...#...#', '#...#...#', '#.#####.#', '#...#...#', '#...#...#', '.#.....#.', '..#####..'],
+  ['#.....#.....', '##....##....', '###...###...', '####..####..', '###...###...', '##....##....', '#.....#.....'],
+  ['....#......', '...##...#..', '..###.#..#.', '#####..#.#.', '#####..#.#.', '#####..#.#.', '..###.#..#.', '...##...#..', '....#......'],
+  ['....###....', '.#.#...#.#.', '#..#...#..#', '#..#...#..#', '#..#...#..#', '.#.#...#.#.', '....###....'],
+  ['###########.', '#.........#.', '#.........##', '#.........##', '#.........##', '#.........#.', '###########.'],
+  ['..#######..', '.#.......#.', '#..#####..#', '..#.....#..', '....###....', '...#...#...', '.....#.....', '.....#.....'],
+  ['...###...', '...###...', '...###...', '#########', '.#######.', '..#####..', '...###...', '....#....', '#########'],
+  ['...#.....', '..##.....', '.########', '#########', '.########', '..##.....', '...#.....'],
+  ['........#', '.......##', '#.....##.', '##...##..', '.##.##...', '..###....', '...#.....'],
+  ['#.....#', '.#...#.', '..#.#..', '...#...', '..#.#..', '.#...#.', '#.....#'],
+  ['..#..#.....', '.#..#......', '..#..#.....', '########...', '#########..', '########.#.', '#########..', '.######....', '..####.....'],
+  ['........#.#.', '.........#..', '........#...', '############', '############'],
+  ['........##.', '.......##..', '......##...', '.....##....', '...####....', '..######...', '.#######...', '#.#.#.#....', '#.#.#......'],
+  ['...#...', '.#####.', '#..#...', '#..#...', '.#####.', '...#..#', '...#..#', '.#####.', '...#...'],
+  ['.#####.', '#.....#', '......#', '.....#.', '...##..', '...#...', '.......', '...#...']
+];
+const icW = (id) => ICONS[id][0].length, icH = (id) => ICONS[id].length;
+const NAMES = ['Delfino', 'Orki', 'Schildi', 'Medien Hamster'];
+
+function newEgg(seed) {
+  return { hunger: 90, fun: 90, energy: 90, health: 100, age: 0, seed: (seed >>> 0) || 12345,
+    sleeping: false, dead: false, sick: false, plastic: 0, menu: 0, msgIcon: -1, msgNo: false, msgUntil: 0, anim: 0, animArg: 0, animStart: 0,
+    now: 0, coolUntil: 0, snd: 0, sndStart: 0, species: 0, speed: 0, vol: 2, sens: 2,
+    ui: 0, uiSel: 0, req: 0, batt: -1, chg: false, wifiOk: false, netState: 0, netPct: 0, netErr: 0, ballAns: -1, ballAt: 0, ballUsed: 0, messT: 0, blog: new Array(24).fill(255), slpFail: 0, deepN: 0, first: 0, man: 0, trawl: 0, trawlTaps: 0, trawlAt: 0 };
+}
+const clamp = (v) => (v < 0 ? 0 : v > 100 ? 100 : v);
+const MS = { CABLE: 0, CUP: 1, CONF: 2 };
+const messAt = (S, i) => (S.messT >> (i * 2)) & 3;
+function messSet(S, i, typ) { S.messT = ((S.messT & ~(3 << (i * 2))) | (typ << (i * 2))) >>> 0; }
+function rnd(S) { S.seed = (Math.imul(S.seed, 1664525) + 1013904223) >>> 0; return (S.seed >>> 16) % 10000; }
+const A = { NONE: 0, FEED: 1, PLAY: 2, SLEEP: 3, WAKE: 4, FISH: 5, MEDIC: 6, NEW: 7, WAVES: 8, DIZZY: 9, BUBBLES: 10, STARTLE: 11 };
+const SND = { NOPE: 12, ALERT: 13, CLICK: 14, PARTY: 15 };
+const MELS = [null,
+  [0, 600, 220, 70, 0, 80, 220, 70, 0, 80, 220, 70, -1],
+  [523, 60, 659, 60, 784, 60, 1047, 90, 0, 650, 392, 50, 262, 50, 196, 80, -1],
+  [784, 150, 659, 150, 523, 300, -1],
+  [523, 110, 659, 110, 784, 110, 1047, 240, -1],
+  [0, 450, 1568, 25, 0, 45, 1568, 25, 0, 45, 1568, 25, 0, 45, 1568, 25, 0, 150, 1047, 80, 1319, 140, -1],
+  [0, 480, 1319, 80, 0, 40, 1568, 80, 0, 40, 2093, 160, -1],
+  [523, 100, 659, 100, 784, 100, 1047, 100, 784, 100, 1047, 260, -1],
+  [330, 120, 392, 120, 330, 120, 392, 120, 440, 200, -1],
+  [880, 80, 784, 80, 698, 80, 622, 80, 554, 80, 494, 80, 440, 160, -1],
+  [1200, 40, 0, 60, 1500, 40, 0, 80, 1300, 40, 0, 60, 1700, 40, -1],
+  [1760, 50, 0, 30, 2093, 120, -1],
+  [196, 120, 0, 50, 147, 220, -1],
+  [1760, 70, 0, 70, 1760, 70, -1],
+  [1800, 12, -1],
+  [523, 150, 659, 150, 784, 150, 659, 150, 523, 150, 659, 150, 784, 300, 0, 100, 880, 150, 784, 150, 659, 150, 784, 150, 1047, 450, -1]
+];
+function sfx(S, t, id) { S.snd = id; S.sndStart = t; }
+function say(S, t, icon, no = false) { S.msgIcon = icon; S.msgNo = no; S.msgUntil = t + 2500; if (no) sfx(S, t, SND.NOPE); }
+function anim(S, t, a, arg = 0) { S.anim = a; S.animArg = arg; S.animStart = t; S.msgUntil = t + 1200 + 2500; sfx(S, t, a); }
+const hourOf = (e) => Math.floor(e / 3600) % 24;
+function isNight(S) { const hh = hourOf(S.now); return hh >= 22 || hh < 7; }
+
+function step(S) {
+  if (S.dead) return;
+  S.age += 1;
+  const night = isNight(S);
+  if (S.sleeping) { S.energy += 0.15; S.hunger -= 0.0025; S.fun -= 0.0015; }
+  else { S.hunger -= 0.005; S.fun -= 0.0035; S.energy -= night ? 0.008 : 0.003; }
+  S.fun -= 0.0015 * S.plastic;
+  if (S.sick) S.fun -= 0.003;
+  S.hunger = clamp(S.hunger); S.fun = clamp(S.fun); S.energy = clamp(S.energy);
+  if (S.sleeping && S.energy >= 100 && !night) S.sleeping = false;
+  if (!S.sleeping && night && S.energy < 40) S.sleeping = true;
+  if (rnd(S) < 3 && S.plastic < 5) { messSet(S, S.plastic, S.species === 3 ? MS.CABLE : ((S.age & 1) ? MS.CONF : MS.CABLE)); S.plastic++; }
+  const low = Math.min(S.hunger, S.fun, S.energy);
+  const risk = S.species === 3 ? (S.fun < 30 ? 4 : 0) + (S.plastic >= 3 ? S.plastic : 0) : (S.plastic >= 3 ? 2 * S.plastic : 0) + (low < 25 ? 4 : 0);
+  if (rnd(S) < risk && !S.sick) S.sick = true;
+  let need = 0;
+  if (S.hunger < 25) need += (25 - S.hunger) / 25;
+  if (S.fun < 25) need += (25 - S.fun) / 25;
+  if (S.energy < 25) need += (25 - S.energy) / 25;
+  if (need > 0 || S.sick) S.health -= 0.004 * need + (S.sick ? 0.003 : 0);
+  else S.health += 0.01;
+  S.health = clamp(S.health);
+  if (S.health <= 0) { S.dead = true; S.sleeping = false; }
+}
+function actFeed(S, t) {
+  if (S.dead) return;
+  if (S.sleeping) { say(S, t, I.MOON); return; }
+  if (S.hunger > 90) { say(S, t, S.species === 3 ? I.CUP : I.FORK, true); return; }
+  S.hunger = clamp(S.hunger + 25); say(S, t, I.HEART); anim(S, t, A.FEED, S.age % 2);
+  if (S.species === 3) S.energy = clamp(S.energy + 8);
+  if (S.species === 3 && S.plastic < 5) { messSet(S, S.plastic, MS.CUP); S.plastic++; }
+}
+function actPlay(S, t) {
+  if (S.dead) return;
+  if (S.sleeping) { say(S, t, I.MOON); return; }
+  if (S.species === 3) { S.fun = clamp(S.fun + 20); S.hunger = clamp(S.hunger - 5); say(S, t, I.HEART); anim(S, t, A.PLAY); return; }
+  if (S.sick) { say(S, t, I.PAD, true); return; }
+  if (S.energy < 15) { say(S, t, I.BOLT, true); return; }
+  S.fun = clamp(S.fun + 20); S.energy = clamp(S.energy - 8); S.hunger = clamp(S.hunger - 5); say(S, t, I.HEART); anim(S, t, A.PLAY);
+}
+function actSleep(S, t) {
+  if (S.dead) return;
+  if (S.sleeping) { S.sleeping = false; say(S, t, I.SUN); anim(S, t, A.WAKE); }
+  else { S.sleeping = true; say(S, t, I.MOON); anim(S, t, A.SLEEP); }
+}
+function actFish(S, t) {
+  if (S.dead) return;
+  if (S.plastic === 0) { say(S, t, S.species === 3 ? I.BROOM : I.ROD, true); return; }
+  S.plastic--; S.fun = clamp(S.fun + 5); say(S, t, I.HEART); anim(S, t, A.FISH, S.plastic + messAt(S, S.plastic) * 8);
+}
+function actMedic(S, t) {
+  if (S.dead) return;
+  if (S.species === 3) {
+    if (S.sleeping) { say(S, t, I.MOON); return; }
+    S.sick = false; S.fun = clamp(S.fun + 15); S.energy = clamp(S.energy - 10); S.hunger = clamp(S.hunger - 5);
+    if (S.plastic < 5) { messSet(S, S.plastic, MS.CONF); S.plastic++; }
+    say(S, t, I.HEART); anim(S, t, A.MEDIC); sfx(S, t, SND.PARTY); S.msgUntil = t + 3000 + 2500; return;
+  }
+  if (!S.sick) { say(S, t, I.KIT, true); return; }
+  S.sick = false; S.fun = clamp(S.fun - 5); say(S, t, I.HEART); anim(S, t, A.MEDIC);
+}
+function gShake(S, t, lvl) {
+  if (S.dead || t < S.coolUntil) return;
+  S.coolUntil = t + 6000;
+  if (S.sleeping) { S.sleeping = false; S.fun = clamp(S.fun - 5); say(S, t, -1); anim(S, t, A.STARTLE); return; }
+  if (lvl === 1) { S.fun = clamp(S.fun + 10); say(S, t, I.HEART); anim(S, t, A.WAVES); }
+  else { S.fun = clamp(S.fun - 15); const rs = rnd(S); if (S.species !== 3 && rs < 3333) S.sick = true; say(S, t, -1); anim(S, t, A.DIZZY); }
+}
+const TRAWL_MS = 3600, TRAWL_NEED = 10, TRAWL_END = 1400;
+function trawlStart(S, t) {
+  if (S.dead || S.sleeping || S.species === 3 || S.trawl || S.ui !== 0) return;
+  S.trawl = 1; S.trawlAt = t; S.trawlTaps = 0; S.msgIcon = -1; sfx(S, t, SND.ALERT);
+}
+function trawlTick(S, t) {
+  if (!S.trawl) return;
+  const ap = t - S.trawlAt;
+  if (S.trawl === 1 && ap >= TRAWL_MS) {
+    if (S.trawlTaps >= TRAWL_NEED) { S.trawl = 2; S.fun = clamp(S.fun + 15); say(S, t, I.HEART); sfx(S, t, A.WAKE); }
+    else { S.trawl = 3; S.health = clamp(S.health - 20); S.fun = clamp(S.fun - 20); say(S, t, -1); sfx(S, t, A.DIZZY); }
+  } else if (S.trawl >= 2 && ap >= TRAWL_MS + TRAWL_END) S.trawl = 0;
+}
+function catchUp(S, target) {
+  if (target <= S.now) return;
+  let n = Math.floor((target - S.now) / 10); if (n > 60480) n = 60480;
+  if (n === 0) { S.now = target; return; }
+  for (let i = 0; i < n && !S.dead; i++) { S.now += 10; S.sleeping = true; step(S); }
+  S.now = target;
+  if (!S.dead && !isNight(S) && S.energy >= 50) S.sleeping = false;
+}
+function needs(S) { return !S.dead && (S.sick || S.plastic >= 3 || Math.min(S.hunger, S.fun, S.energy) < 25); }
+function newGame(S, t, sp) {
+  const keep = { now: S.now, speed: S.speed, vol: S.vol, sens: S.sens, batt: S.batt, chg: S.chg, wifiOk: S.wifiOk, blog: S.blog, slpFail: S.slpFail, deepN: S.deepN };
+  Object.assign(S, newEgg(S.seed ^ (t | 0)), keep, { species: sp });
+  say(S, t, I.HEART); anim(S, t, A.NEW);
+}
+let SET_ROWS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+let MANUAL_PHONE = false;
+const ORAKEL = 0;   // 1 = verstecktes Orakel wieder freischalten   // Handy-App: Anleitung ohne Stick-Tasten und ohne Display aus   // Eintraege im Einstellungsmenue (die Handy-Version laesst Akku, WLAN, Update weg)
+const ANSWERS = [
+  "Mach erst|mal Line|Check.",
+  "Das regelt|der|Kompressor.",
+  "Frag den|Rigger.",
+  "Nur wenn|das Gaffa|reicht.",
+  "Ja, aber|nur mit|Nebel.",
+  "Steck's|nochmal aus|und an.",
+  "Die Antwort|liegt im|Case 17.",
+  "Signal ist|da. Ton|nicht.",
+  "Frag nach|dem Abbau|nochmal.",
+  "Phantom-|speisung|vergessen.",
+  "Das ist ein|Problem|der|Location.",
+  "Sieht gut|aus. Vom|FOH aus.",
+  "Ja, aber|der Kunde|will rot.",
+  "Ich schau|mal im|Catering.",
+  "Zeit fuer|ne Produk-|tionsbe-|sprechung.",
+  "Tausch mal|das Kabel.",
+  "Do it.|Fast.",
+  "Frag die|Helfer.",
+];
+function mix32(x) { x = (x ^ (x >>> 16)) >>> 0; x = Math.imul(x, 2246822519) >>> 0; x = (x ^ (x >>> 13)) >>> 0; x = Math.imul(x, 3266489917) >>> 0; return (x ^ (x >>> 16)) >>> 0; }
+function gBall(S, t) {
+  if (S.ui !== 5 || (S.ballAns >= 0 && t < S.ballAt + 4000)) return;
+  const NA = 18;
+  if (S.ballUsed === (1 << NA) - 1) S.ballUsed = S.ballAns >= 0 ? (1 << S.ballAns) : 0;
+  let left = 0; for (let i = 0; i < NA; i++) if (!((S.ballUsed >> i) & 1)) left++;
+  const tt = Math.floor(t) >>> 0;
+  let k = mix32((S.seed ^ Math.imul(tt, 2654435761)) >>> 0) % left, a = 0;
+  S.seed = mix32((S.seed + 0x9e3779b9 + tt) >>> 0);
+  for (let i = 0; i < NA; i++) if (!((S.ballUsed >> i) & 1)) { if (k === 0) { a = i; break; } k--; }
+  S.ballUsed |= 1 << a;
+  S.ballAns = a; S.ballAt = t; sfx(S, t, A.DIZZY);
+}
+function closeManual(S) { if (S.man === 2) { S.ui = 0; S.man = 0; } else { S.ui = 1; S.uiSel = SET_ROWS.indexOf(7); } }
+function pressLong(S) { if (S.ui === 0 && S.trawl) return; if (S.ui === 0) { S.ui = 1; S.uiSel = 0; } else if (S.ui <= 2 || S.ui === 5) S.ui = 0; else if (S.ui === 7) closeManual(S); else S.ui = 1; }
+function pressNext(S) {
+  if (S.ui === 0 && S.trawl) return;
+  if (S.ui === 1) S.uiSel = (S.uiSel + 1) % (SET_ROWS.length + ORAKEL);
+  else if (S.ui === 5) { S.ui = 1; S.uiSel = SET_ROWS.length; }
+  else if (S.ui === 2) S.uiSel = (S.uiSel + 1) % (S.first ? 4 : 5);
+  else if (S.ui === 6) S.uiSel = (S.uiSel + 1) % 2;
+  else if (S.ui === 7) S.uiSel = (S.uiSel + 1) % 3;
+  else if (S.ui === 0 && !S.dead) S.menu = (S.menu + 1) % 5;
+}
+function pressOk(S, t) {
+  if (S.ui === 0 && S.trawl) { if (S.trawl === 1 && S.trawlTaps < 40) S.trawlTaps++; return; }
+  if (S.ui === 1) {
+    const it = SET_ROWS[S.uiSel];
+    if (it === 0) { S.ui = 2; S.uiSel = S.species < 3 ? S.species : 0; }
+    else if (it === 1) S.speed = (S.speed + 1) % 3;
+    else if (it === 2) S.vol = (S.vol + 1) % 4;
+    else if (it === 3) S.sens = (S.sens + 1) % 4;
+    else if (it === 4) { S.ui = 6; S.uiSel = 1; }
+    else if (it === 5) { S.ui = 3; S.req = 1; S.netState = 0; }
+    else if (it === 6) { S.ui = 4; S.req = 2; S.netState = 1; S.netPct = 0; S.netErr = 0; }
+    else if (it === 7) { S.ui = 7; S.uiSel = 0; S.man = 0; }
+    else if (it === 8) S.ui = 0;
+    else if (S.uiSel === SET_ROWS.length) { S.ui = 5; S.ballAns = -1; }
+    return;
+  }
+  if (S.ui === 2) {
+    const hid = S.first ? 3 : 4;
+    if (!S.first && S.uiSel === 3) { S.ui = 1; S.uiSel = 0; }
+    else { const man = S.man; newGame(S, t, S.uiSel === hid ? 3 : S.uiSel); if (man) { S.ui = 7; S.uiSel = 0; S.man = 2; } else S.ui = 0; }
+    return;
+  }
+  if (S.ui === 5) { gBall(S, t); return; }
+  if (S.ui === 7) { if (S.uiSel < 2) S.uiSel++; else closeManual(S); return; }
+  if (S.ui === 6) { if (S.uiSel === 0) S.req = 3; else { S.ui = 1; S.uiSel = 4; } return; }
+  if (S.ui >= 3) { S.ui = 1; return; }
+  if (S.dead) { S.ui = 2; S.uiSel = S.species < 3 ? S.species : 0; S.first = 1; return; }
+  if (S.menu === 0) actFeed(S, t); else if (S.menu === 1) actPlay(S, t); else if (S.menu === 2) actSleep(S, t);
+  else if (S.menu === 3) actFish(S, t); else actMedic(S, t);
+}
+const M = { DEAD: 0, SLEEP: 1, SICK: 2, SAD: 3, HAPPY: 4, OK: 5 };
+function mood(S) {
+  if (S.dead) return M.DEAD;
+  if (S.sleeping) return M.SLEEP;
+  if (S.sick) return M.SICK;
+  const low = Math.min(S.hunger, S.fun, S.energy), avg = (S.hunger + S.fun + S.energy) / 3;
+  if (low < 25) return M.SAD;
+  return avg >= 60 ? M.HAPPY : M.OK;
+}
+
+// ================= Zeichnen (135 x 240, hochkant) =================
+const tw = (s, size) => 6 * size * s.length;
+const dv = (a, b) => Math.trunc(a / b);
+const W = 135, H = 240, WTOP = 23, DCX = 68, DCY = 112, INFX = 67, INFY = 180, CORNX = 132, NAMEY = 194, AGEY = 176, MENUY = 214, FOODX = 112, FOODY = 30;
+const HC = { FUR: 0, FURD: 1, CREAM: 2, PINK: 3, PINKD: 4, VEST: 5, VESTD: 6, REFL: 7, EYE: 8, WHITE: 9, MOUTH: 10, HELM: 11, HELMB: 12, HELMS: 13, CASE: 14, ALU: 15, ALUD: 16, GAFFA: 17, MARK: 18, WHEEL: 19 };
+const HAM = [
+  [-31, 28, 6, 3, HC.ALUD],
+  [25, 28, 6, 3, HC.ALUD],
+  [-32, 31, 8, 6, HC.WHEEL],
+  [-31, 30, 6, 8, HC.WHEEL],
+  [-29, 33, 2, 2, HC.ALU],
+  [24, 31, 8, 6, HC.WHEEL],
+  [25, 30, 6, 8, HC.WHEEL],
+  [27, 33, 2, 2, HC.ALU],
+  [-34, 2, 68, 26, HC.CASE],
+  [-34, 2, 68, 2, HC.ALU],
+  [-34, 26, 68, 2, HC.ALU],
+  [-34, 2, 2, 26, HC.ALU],
+  [32, 2, 2, 26, HC.ALU],
+  [-35, 1, 5, 5, HC.ALUD],
+  [30, 1, 5, 5, HC.ALUD],
+  [-35, 24, 5, 5, HC.ALUD],
+  [14, 12, 10, 6, HC.ALU],
+  [16, 14, 6, 2, HC.ALUD],
+  [30, 24, 5, 5, HC.ALUD],
+  [-17, -52, 34, 2, HC.FUR],
+  [-21, -50, 42, 2, HC.FUR],
+  [-24, -48, 48, 4, HC.FUR],
+  [-26, -44, 52, 30, HC.FUR],
+  [-27, -14, 54, 8, HC.FUR],
+  [-25, -6, 50, 5, HC.FUR],
+  [-30, -44, 6, 16, HC.FUR],
+  [24, -44, 6, 16, HC.FUR],
+  [-30, -30, 6, 3, HC.FURD],
+  [24, -30, 6, 3, HC.FURD],
+  [-22, -50, 12, 2, HC.VEST],
+  [10, -50, 12, 2, HC.VEST],
+  [-24, -48, 18, 38, HC.VEST],
+  [6, -48, 18, 38, HC.VEST],
+  [-6, -42, 12, 32, HC.VEST],
+  [-6, -50, 12, 4, HC.CREAM],
+  [-4, -46, 8, 4, HC.CREAM],
+  [-2, -42, 4, 3, HC.CREAM],
+  [-1, -39, 2, 29, HC.VESTD],
+  [-24, -31, 22, 3, HC.REFL],
+  [2, -31, 22, 3, HC.REFL],
+  [-24, -23, 22, 3, HC.REFL],
+  [2, -23, 22, 3, HC.REFL],
+  [-25, -10, 50, 1, HC.FURD],
+  [-1, -9, 2, 7, HC.FURD],
+  [-24, -6, 18, 12, HC.FURD],
+  [-23, -7, 16, 12, HC.FUR],
+  [-22, -8, 14, 1, HC.FUR],
+  [6, -6, 18, 12, HC.FURD],
+  [7, -7, 16, 12, HC.FUR],
+  [8, -8, 14, 1, HC.FUR],
+  [-20, -2, 10, 7, HC.PINK],
+  [10, -2, 10, 7, HC.PINK],
+  [-21, -6, 3, 3, HC.PINKD],
+  [-17, -7, 3, 3, HC.PINKD],
+  [-13, -6, 3, 3, HC.PINKD],
+  [9, -6, 3, 3, HC.PINKD],
+  [13, -7, 3, 3, HC.PINKD],
+  [17, -6, 3, 3, HC.PINKD],
+  [-27, -79, 8, 8, HC.FUR],
+  [19, -79, 8, 8, HC.FUR],
+  [-25, -77, 4, 4, HC.PINK],
+  [21, -77, 4, 4, HC.PINK],
+  [-14, -78, 28, 2, HC.FUR],
+  [-18, -76, 36, 2, HC.FUR],
+  [-21, -74, 42, 4, HC.FUR],
+  [-22, -70, 44, 14, HC.FUR],
+  [-21, -56, 42, 2, HC.FUR],
+  [-18, -54, 36, 2, HC.FUR],
+  [-25, -66, 8, 11, HC.FUR],
+  [17, -66, 8, 11, HC.FUR],
+  [-23, -64, 5, 7, HC.CREAM],
+  [18, -64, 5, 7, HC.CREAM],
+  [-9, -61, 18, 9, HC.CREAM],
+  [-2, -60, 4, 3, HC.PINKD],
+  [-11, -91, 22, 2, HC.HELM],
+  [-15, -89, 30, 3, HC.HELM],
+  [-18, -86, 36, 8, HC.HELM],
+  [-22, -78, 44, 3, HC.HELMB],
+  [-2, -91, 4, 13, HC.HELMB],
+  [-12, -86, 6, 2, HC.HELMS],
+  [-14, -84, 3, 2, HC.HELMS],
+];
+const MC = { WALL: 0, WALL2: 1, CARPET: 2, CARPETL: 3, TRUSS: 4, TV: 5, SCR1: 6, SCR2: 7, BAR1: 8, BAR2: 9, BAR3: 10, BANNER: 11, PINKV: 12, BLUE: 13, MARK: 14, ALUD: 15, DESK: 16, DESKD: 17, LAMP: 18, SWHITE: 19 };
+const MESSE = [
+  [0, 23, 135, 150, MC.WALL],
+  [0, 23, 135, 40, MC.WALL2],
+  [0, 172, 135, 40, MC.CARPET],
+  [0, 172, 135, 2, MC.CARPETL],
+  [0, 27, 135, 2, MC.TRUSS],
+  [0, 34, 135, 2, MC.TRUSS],
+  [8, 36, 1, 20, MC.TRUSS],
+  [26, 36, 1, 20, MC.TRUSS],
+  [2, 56, 31, 20, MC.TV],
+  [4, 58, 27, 16, MC.SCR1],
+  [7, 61, 12, 2, MC.SWHITE],
+  [7, 65, 18, 1, MC.SWHITE],
+  [7, 68, 14, 1, MC.SWHITE],
+  [108, 36, 1, 20, MC.TRUSS],
+  [126, 36, 1, 20, MC.TRUSS],
+  [102, 56, 31, 20, MC.TV],
+  [104, 58, 27, 16, MC.SCR2],
+  [107, 68, 4, 4, MC.BAR1],
+  [113, 64, 4, 8, MC.BAR2],
+  [119, 61, 4, 11, MC.BAR3],
+  [125, 66, 4, 6, MC.BAR1],
+  [3, 170, 18, 3, MC.ALUD],
+  [5, 92, 14, 78, MC.BANNER],
+  [5, 96, 14, 6, MC.PINKV],
+  [5, 104, 14, 2, MC.BLUE],
+  [7, 112, 10, 1, MC.MARK],
+  [7, 115, 8, 1, MC.MARK],
+  [5, 150, 14, 14, MC.BLUE],
+  [112, 140, 23, 34, MC.DESK],
+  [112, 140, 23, 3, MC.DESKD],
+  [116, 120, 17, 13, MC.TV],
+  [117, 121, 15, 10, MC.SCR1],
+  [123, 133, 3, 5, MC.LAMP],
+  [119, 137, 11, 2, MC.LAMP],
+  [119, 124, 8, 1, MC.SWHITE],
+];
+const HDCY = 150;
+const PLH = [[4, 178], [20, 192], [106, 178], [122, 190], [40, 196]];
+const PL = [[4, 30], [118, 32], [6, 140], [120, 146], [8, 196]];
+const ST = [[20, 40], [60, 40], [100, 152], [30, 176]];
+const CIR = [[0, -10], [7, -7], [10, 0], [7, 7], [0, 10], [-7, 7], [-10, 0], [-7, -7]];
+const SPC = [
+  { ex: 10, ey: -6, mx: 22, my: 2, ml: 10, chx: 12, chy: 0, nx: 34, ny: 2, bx: 24, by: -2, hx: 6, hy: -24, ty: -30, qx: 36 },
+  { ex: 12, ey: -7, mx: 16, my: 4, ml: 10, chx: 21, chy: -1, nx: 29, ny: 3, bx: 10, by: -14, hx: 2, hy: -16, ty: -30, qx: 31 },
+  { ex: 28, ey: -6, mx: 30, my: 0, ml: 5, chx: 23, chy: -3, nx: 37, ny: -2, bx: 24, by: -8, hx: 36, hy: -6, ty: -30, qx: 39 },
+  { ex: 0, ey: -70, mx: 0, my: -56, ml: 8, chx: 0, chy: 0, nx: 0, ny: -56, bx: -2, by: -52, hx: 0, hy: 0, ty: -86, qx: 28 }];
+
+function makeDraw(g) {   // Zeichenfunktionen fuer eine Zeichenflaeche g (rect/text)
+  const R = (x, y, w, h, c) => { if (w > 0 && h > 0) g.rect(x, y, w, h, c); };
+  const T = (s, x, y, size, c) => g.text(s, x, y, size, c);
+  const iconK = (id, x, y, kn, kd, c) => {
+    const rows = ICONS[id];
+    for (let r = 0; r < rows.length; r++) for (let k = 0; k < rows[r].length; k++)
+      if (rows[r][k] === '#') { const x0 = dv(k * kn, kd), y0 = dv(r * kn, kd); R(x + x0, y + y0, dv((k + 1) * kn, kd) - x0, dv((r + 1) * kn, kd) - y0, c); }
+  };
+  const icon = (id, x, y, s, c) => iconK(id, x, y, s, 1, c);
+  const kW = (id, kn, kd) => dv(icW(id) * kn, kd), kH = (id, kn, kd) => dv(icH(id) * kn, kd);
+  const iconNo = (id, x, y, s) => { const w = icW(id), hh = icH(id); for (let i = 0; i < w; i++) R(x + i * s, y + dv(i * hh, w) * s, s + 1, s + 1, C.LOW); };
+  let gkn = 5, gkd = 4, gcx = 0, gcy = 0, gParty = false, gRot = false, gFlip = false, gHip = 0;
+  const sc = (v) => Math.floor(v * gkn / gkd);
+  const SR = (dx, dy, w, h, c) => {
+    if (gRot) { const ox = dy + 43, oy = -(dx + w), ow = h; h = w; w = ow; dx = ox; dy = oy; }
+    else if (gFlip) dy = -(dy + h);
+    const x0 = sc(dx), y0 = sc(dy); R(gcx + x0, gcy + y0, sc(dx + w) - x0, sc(dy + h) - y0, c);
+  };
+  const SEr = (x, y, rx, ry, c, a, b) => { for (let d = a; d <= b; d++) { const w = isq(dv(rx * rx * (ry * ry - d * d), ry * ry)); R(x - w, y + d, 2 * w + 1, 1, c); } };
+  const SE = (x, y, rx, ry, c) => SEr(x, y, rx, ry, c, -ry, ry);
+  const drawPlastic = (i, x, y) => {
+    if (i % 2 === 0) { R(x + 1, y, 4, 2, C.CAP); R(x, y + 2, 6, 11, C.PLA); R(x, y + 6, 6, 2, C.CAP); }
+    else { R(x, y, 10, 2, C.BAG); R(x + 1, y + 2, 8, 5, C.BAG); R(x, y + 7, 3, 3, C.BAG); R(x + 7, y + 7, 3, 3, C.BAG); }
+  };
+  const HPAL = [C.HFUR, C.HFURD, C.HCREAM, C.HPINK, C.HPINKD, C.HVEST, C.HVESTD, C.REFL, C.EYE, C.WHITE, C.HMOUTH, C.HELM, C.HELMB, C.HELMS, C.CASE, C.ALU, C.ALUD, C.GAFFA, C.MARK, C.WHEEL];
+  const hcol = (k, sk, dead) => {
+    if (dead && k === HC.FUR) return C.DEAD;
+    if (dead && (k === HC.FURD || k === HC.PINK || k === HC.PINKD)) return C.DEADFIN;
+    if (sk && k === HC.FUR) return C.HFURS;
+    if (sk && k === HC.FURD) return C.HFURSD;
+    return HPAL[k];
+  };
+  const MPAL = [C.MWALL, C.MWALL2, C.CARPET, C.CARPETL, C.TRUSS, C.TV, C.SCR1, C.SCR2, C.OK, C.SEL, C.LOW, C.BANNER, C.HVEST, C.SCR1, C.MARK, C.ALUD, C.DESK, C.DESKD, C.LAMP, C.WHITE];
+  function drawMesse(off) {
+    for (const m of MESSE) { const k = m[4], scr = k === MC.SCR1 || k === MC.SCR2 || k === MC.BAR1 || k === MC.BAR2 || k === MC.BAR3 || k === MC.SWHITE; R(m[0], m[1], m[2], m[3], (off && scr) ? C.TV : MPAL[k]); }
+    for (let i = 0; i < 17; i++) { R(i * 8, 29, 1, 5, C.TRUSS); R(i * 8 + 2, 30, 1, 1, C.TRUSS); R(i * 8 + 4, 31, 1, 1, C.TRUSS); R(i * 8 + 6, 32, 1, 1, C.TRUSS); }
+    const lx = [24, 67, 110], lc = [C.WARM, C.MAG, C.CYAN];
+    for (let i = 0; i < 3; i++) {
+      const x = lx[i], c = off ? C.LAMP : lc[i];
+      R(x - 1, 36, 3, 3, C.LAMP); R(x - 6, 39, 12, 2, C.LAMP); R(x - 6, 39, 2, 9, C.LAMP); R(x + 4, 39, 2, 9, C.LAMP); R(x - 4, 42, 8, 8, C.LAMP); R(x - 3, 49, 6, 2, c);
+      if (!off) { R(x - 1, 53, 2, 1, c); R(x - 2, 57, 1, 1, c); R(x + 1, 61, 1, 1, c); }
+    }
+  }
+  function drawMess(typ, x, y, left) {
+    if (typ === MS.CABLE) { R(x, y + 3, 12, 1, C.LAMP); R(x + 2, y, 1, 7, C.LAMP); R(x + 2, y, 6, 1, C.LAMP); R(x + 7, y, 1, 5, C.LAMP); R(x + 4, y + 5, 6, 1, C.LAMP); R(x, y + 6, 4, 1, C.LAMP); R(x + 12, y + 2, 3, 3, C.ALU); }
+    else if (typ === MS.CUP) { R(x, y + 1, 7, 2, C.COFFEE); R(x + 1, y + 3, 5, 8, C.WHITE); R(x + 1, y + 6, 5, 2, C.FILTER); }
+    else {
+      const px = [0, 4, 8, 2, 6, 10], py = [2, 0, 3, 6, 5, 7], cc = [C.MAG, C.SEL, C.CYAN, C.OK, C.GAFFA, C.LOW];
+      for (let k = 0; k < left; k++) R(x + px[k], y + py[k], k === 4 ? 3 : 2, k === 4 ? 1 : 2, cc[k]);
+    }
+  }
+  function cleanUp(typ, sx, sy, ap) {
+    if (typ === MS.CABLE) {
+      if (ap < 600) drawMess(MS.CABLE, sx, sy, 6);
+      let n = 1 + dv(ap, 300); if (n > 4) n = 4; const ox = sx + 6, oy = sy + 4;
+      for (let k = 0; k < n; k++) { const s = 2 + 2 * k; R(ox - k - 1, oy - k - 1, s + 2, 1, C.LAMP); R(ox - k - 1, oy + k + 1, s + 2, 1, C.LAMP); R(ox - k - 1, oy - k - 1, 1, s + 2, C.LAMP); R(ox + k + 1, oy - k - 1, 1, s + 2, C.LAMP); }
+    } else if (typ === MS.CUP) {
+      const bx = sx > 90 ? sx - 14 : sx + 14, by = sy - 4;
+      R(bx, by + 2, 10, 11, C.LAMP); R(bx + 3, by, 4, 3, C.LAMP); R(bx + 2, by + 4, 2, 6, C.TV);
+      if (ap < 700) drawMess(MS.CUP, sx + dv((bx - sx) * ap, 700), sy - dv(ap * (700 - ap), 12250), 6);
+    } else {
+      const left = 6 - dv(ap, 150); if (left > 0) drawMess(MS.CONF, sx, sy, left);
+      const bx = sx - 4 + (dv(ap, 100) % 2) * 8, by = sy - 22;
+      for (let k = 0; k < 11; k++) R(bx + 12 - k, by + k * 2, 2, 2, C.FILTER);
+      R(bx - 4, by + 23, 14, 6, C.SEL); for (let k = 0; k < 4; k++) R(bx - 3 + k * 3, by + 26, 1, 3, C.FILTER);
+    }
+  }
+  function partyLights(ap) {
+    const lx = [24, 67, 110], pc = [C.MAG, C.CYAN, C.WARM];
+    for (let i = 0; i < 3; i++) { const col = pc[(dv(ap, 200) + i) % 3], dir = ((dv(ap, 300) + i) % 3) - 1; for (let k = 0; k < 12; k++) R(lx[i] + dir * k * 3, 52 + k * 7, 2, 2, col); }
+  }
+  function partyPole(cx) {
+    const px = cx + 38;
+    R(px - 2, 36, 10, 3, C.ALUD); R(px, 36, 6, 173, C.HELM); R(px + 1, 36, 1, 173, C.HELMB); R(px - 4, 209, 14, 3, C.ALUD);
+  }
+  function partyFront(cx, cy, ap) {
+    const by = ap < 800 ? 36 + dv(44 * ap, 800) : 80;
+    R(cx, 36, 1, by - 36 + 1, C.TRUSS);
+    for (let dy = -9; dy <= 9; dy += 3) for (let dx = -9; dx <= 9; dx += 3) if (dx * dx + dy * dy <= 90) R(cx + dx - 1, by + 10 + dy - 1, 3, 3, ((dv(dx + 9, 3) + dv(dy + 9, 3) + dv(ap, 120)) % 2) ? C.REFL : C.HELMB);
+    R(cx - 5, by + 4, 2, 2, C.WHITE);
+    const rdx = [-1, -2, -1, 1, 2, 1], rdy = [0, -1, -1, -1, -1, 0], r0 = [12, 7, 8, 8, 7, 12];
+    for (let i = 0; i < 6; i++) { const L = 2 + ((dv(ap, 120) + i) % 2) * 3; for (let s = 0; s < L; s++) R(cx + rdx[i] * (r0[i] + s), by + 10 + rdy[i] * (r0[i] + s), 1, 1, (i % 2) ? C.WARM : C.WHITE); }
+    for (let k = 0; k < 8; k++) {
+      const ph = (ap + k * 210) % 1680, u = dv(ph, 17), sx = (k % 2) ? 146 : -12, tx = 44 + (k * 11) % 36;
+      const x = sx + dv((tx - sx) * u, 100), y = 96 + (k * 13) % 40 - dv(70 * u, 100) + dv(150 * u * u, 10000);
+      if (dv(ph, 90) % 2) { R(x, y, 10, 5, C.CASHL); R(x + 1, y + 1, 8, 3, C.CASH); R(x + 4, y + 1, 2, 3, C.CASHL); }
+      else { R(x + 2, y - 1, 6, 7, C.CASHL); R(x + 3, y, 4, 5, C.CASH); R(x + 4, y + 2, 2, 1, C.CASHL); }
+    }
+    for (let i = 0; i < 2; i++) { const nx = cx - 36 + i * 10, ny = cy - 100 - ((dv(ap, 30) + i * 15) % 20); R(nx, ny, 1, 6, C.TXT); R(nx - 2, ny + 5, 3, 2, C.TXT); R(nx + 1, ny, 2, 1, C.TXT); }
+  }
+  const mug = (x, y, ap) => {
+    R(x, y, 9, 10, C.WHITE); R(x + 1, y + 1, 7, 2, C.COFFEE); R(x + 9, y + 2, 3, 1, C.WHITE); R(x + 11, y + 2, 1, 5, C.WHITE); R(x + 9, y + 6, 3, 1, C.WHITE);
+    for (let i = 0; i < 3; i++) R(x + 2 + i * 3, y - 3 - ((dv(ap, 120) + i) % 4), 1, 2, C.DESKD);
+  };
+  const HW_CH = 'MEDINHASTR';
+  const HW = [
+    ['#...#', '##.##', '#.#.#', '#...#', '#...#'],
+    ['###', '#..', '##.', '#..', '###'],
+    ['##.', '#.#', '#.#', '#.#', '##.'],
+    ['#', '#', '#', '#', '#'],
+    ['#..#', '##.#', '#.##', '#..#', '#..#'],
+    ['#.#', '#.#', '###', '#.#', '#.#'],
+    ['.#.', '#.#', '###', '#.#', '#.#'],
+    ['###', '#..', '###', '..#', '###'],
+    ['###', '.#.', '.#.', '.#.', '.#.'],
+    ['##.', '#.#', '##.', '#.#', '#.#'],
+  ];
+  const hwIdx = (ch) => HW_CH.indexOf(ch), hwW = (g) => (g < 0 ? 3 : HW[g][0].length);
+  function stencilName(cx, cy) {
+    const s = 'MEDIEN HAMSTER';
+    let w = -1; for (const ch of s) w += hwW(hwIdx(ch)) + 1;
+    let x = cx - dv(w, 2);
+    for (let i = 0; i < s.length; i++) {
+      const g = hwIdx(s[i]);
+      if (g >= 0) for (let rr = 0; rr < 5; rr++) for (let k = 0; k < HW[g][rr].length; k++) if (HW[g][rr][k] === '#') R(x + k, cy + 20 + rr, 1, 1, C.REFL);
+      x += hwW(g) + 1;
+    }
+  }
+  function hamsterPole(cx, cy) {
+    const hp = gHip, f = hcol(HC.FUR, false, false), fd = hcol(HC.FURD, false, false), pk = hcol(HC.PINK, false, false), pd = hcol(HC.PINKD, false, false), v = hcol(HC.VEST, false, false), vd = hcol(HC.VESTD, false, false), rf = hcol(HC.REFL, false, false);
+    SE(cx + 12, cy - 14, 8, 13, fd); SE(cx + 10, cy + 1, 10, 4, pd);
+    SE(cx + 44 + hp, cy - 33 - hp, 3, 3, pd);
+    SE(cx + 27 + hp, cy - 34 - hp, 16, 16, fd); SE(cx + 26 + hp, cy - 35 - hp, 15, 15, f);
+    SE(cx + 19, cy - 17, 12, 16, f); SE(cx + 18, cy - 3, 8, 7, f); SE(cx + 15, cy + 2, 11, 4, pk);
+    SE(cx + 4, cy - 46, 20, 20, fd); SE(cx + 3, cy - 47, 19, 19, f);
+    SE(cx - 1, cy - 46, 15, 16, vd); SE(cx - 2, cy - 47, 15, 15, v);
+    SEr(cx - 2, cy - 47, 15, 15, rf, -8, -6); SEr(cx - 2, cy - 47, 15, 15, rf, 2, 4);
+    SE(cx - 14, cy - 30, 7, 11, f); SE(cx - 14, cy - 20, 6, 5, pk);
+  }
+  function hamster(cx, cy, mo, sk, dead, t, an, full) {
+    gcx = cx; gcy = cy;
+    const lying = mo === M.DEAD, bored = sk && !dead && mo !== M.SLEEP && !gParty;
+    sk = false;
+    if (gParty) { hamsterPole(cx, cy); gcx = cx - 28; gcy = cy + 14; }
+    gRot = lying;
+    for (const e of HAM) { if (gParty && e[1] > -54) continue; if (lying && e[1] >= 1) continue; SR(e[0], e[1], e[2], e[3], hcol(e[4], sk, dead)); }
+    if (full && !gParty && !lying) stencilName(cx, cy);
+    const blink = (t % 3200) < 140, E = C.EYE, fur = hcol(HC.FUR, sk, dead);
+    if (mo === M.DEAD) { for (let i = 0; i < 8; i += 2) { SR(-13 + i, -70 + i, 2, 2, E); SR(-8 - i, -70 + i, 2, 2, E); SR(6 + i, -70 + i, 2, 2, E); SR(11 - i, -70 + i, 2, 2, E); } }
+    else if (an === A.DIZZY) { for (let e = 0; e < 2; e++) { const o = e * 19; SR(-14 + o, -71, 9, 9, E); SR(-12 + o, -69, 5, 5, fur); SR(-11 + o, -68, 3, 3, E); } }
+    else if (an === A.STARTLE) { SR(-14, -72, 9, 10, E); SR(5, -72, 9, 10, E); SR(-13, -71, 3, 3, C.WHITE); SR(6, -71, 3, 3, C.WHITE); }
+    else if (bored && an === A.NONE) {
+      const lx = (Math.floor(t / 900) % 3) - 1, furd = hcol(HC.FURD, false, false);
+      SR(-13, -70, 7, 8, E); SR(6, -70, 7, 8, E); SR(-11 + lx, -65, 2, 2, C.WHITE); SR(8 + lx, -65, 2, 2, C.WHITE);
+      SR(-14, -71, 9, 5, fur); SR(5, -71, 9, 5, fur); SR(-14, -66, 9, 1, furd); SR(5, -66, 9, 1, furd);
+    }
+    else if (mo === M.HAPPY && !blink && Math.floor(t / 1500) % 3 === 0) { SR(-14, -65, 3, 2, E); SR(-12, -67, 5, 2, E); SR(-8, -65, 3, 2, E); SR(5, -65, 3, 2, E); SR(7, -67, 5, 2, E); SR(11, -65, 3, 2, E); }
+    else if (mo === M.SLEEP || blink) { SR(-13, -66, 7, 2, E); SR(6, -66, 7, 2, E); }
+    else { SR(-13, -70, 7, 8, E); SR(6, -70, 7, 8, E); SR(-12, -69, 3, 3, C.WHITE); SR(7, -69, 3, 3, C.WHITE); SR(-9, -65, 1, 1, C.WHITE); SR(10, -65, 1, 1, C.WHITE); }
+    if (mo === M.SAD && !blink && an === A.NONE) SR(-11, -62, 2, 3, C.BUBBLE);
+    const Mo = C.HMOUTH;
+    if (an === A.STARTLE) SR(-2, -57, 4, 3, Mo);
+    else if (bored && an === A.NONE) { if ((t % 6000) < 1300) { SR(-5, -58, 10, 7, Mo); SR(-3, -54, 6, 2, C.HPINK); } else SR(-3, -55, 6, 1, Mo); }
+    else if (mo === M.HAPPY) { SR(-8, -58, 2, 2, Mo); SR(6, -58, 2, 2, Mo); SR(-6, -56, 12, 1, Mo); SR(-5, -55, 10, 3, Mo); SR(-2, -53, 4, 2, C.HPINK); SR(-21, -62, 7, 3, C.HPINK); SR(14, -62, 7, 3, C.HPINK); }
+    else if (mo === M.OK) { SR(-5, -56, 4, 1, Mo); SR(1, -56, 4, 1, Mo); SR(-1, -57, 2, 1, Mo); }
+    else if (mo === M.SAD) { SR(-4, -55, 8, 1, Mo); SR(-5, -54, 1, 1, Mo); SR(4, -54, 1, 1, Mo); }
+    else if (mo === M.SICK) { SR(-4, -55, 3, 1, Mo); SR(-1, -56, 3, 1, Mo); SR(2, -55, 3, 1, Mo); }
+    else if (mo === M.SLEEP) SR(-2, -56, 4, 1, Mo);
+    else SR(-4, -55, 8, 1, Mo);
+    gRot = false; gcx = cx; gcy = cy;
+    if (!full) return;
+    if (bored && an === A.NONE) { const n = Math.floor(t / 500) % 4; for (let i = 0; i < n; i++) SR(28 + i * 7, -96 - i * 3, 4, 4, C.TXT); }
+    if (mo === M.HAPPY && an === A.NONE && !gParty) { const p = Math.floor(t / 40) % 100; if (p < 50) icon(I.HEART, cx + 28 + (dv(p, 10) % 2) * 3, cy - 98 - dv(p, 2), 1, C.CHEEK); }
+    if (mo === M.SLEEP && an !== A.SLEEP) { const z = (Math.floor(t / 700) % 2) === 1; T(z ? 'Z' : 'z', cx + sc(26), cy + sc(-86) + (z ? 0 : 4), 2, C.TXT); }
+  }
+  function drawPet(S, sp, cx, cy, mo, sk, dead, t, an, ap, full) {
+    if (sp === 3) { hamster(cx, cy, mo, sk, dead, t, an, full); return; }
+    gFlip = dead && full;
+    gcx = cx; gcy = cy;
+    const P = SPC[sp];
+    let mc = C.EYE, eb;
+    if (sp === 2) {
+      const shell = dead ? C.DEAD : (sk ? C.SHELLSICK : C.SHELL), skin = dead ? C.DEADFIN : (sk ? C.SKINSICK : C.SKIN), dk = dead ? C.DEADFIN : C.SHELLD;
+      SR(10, 4, 10, 5, skin); SR(14, 9, 9, 4, skin); SR(-34, 4, 10, 5, skin); SR(-39, 9, 9, 4, skin); SR(-46, -2, 10, 4, skin);
+      SR(16, -5, 8, 7, skin); SR(22, -8, 14, 10, skin); SR(24, -10, 10, 2, skin);
+      SR(-26, -22, 36, 4, shell); SR(-32, -18, 48, 4, shell); SR(-36, -14, 56, 8, shell); SR(-38, -6, 60, 8, shell);
+      SR(-36, 2, 56, 4, dead ? C.DEADFIN : C.TBELLY);
+      SR(-22, -16, 10, 6, dk); SR(-6, -18, 12, 6, dk); SR(10, -14, 8, 6, dk); SR(-30, -6, 10, 6, dk); SR(-14, -6, 12, 6, dk); SR(4, -6, 10, 6, dk);
+      eb = skin;
+    } else if (sp === 1) {
+      const blk = dead ? C.DEADFIN : (sk ? C.ORCASICK : C.ORCA), wht = C.ORCAB;
+      SR(-40, -4, 14, 8, blk); SR(-46, -6, 6, 12, blk); SR(-52, -12, 8, 8, blk); SR(-52, 4, 8, 8, blk);
+      SR(-10, -18, 10, 4, blk); SR(-9, -22, 8, 4, blk); SR(-8, -26, 6, 4, blk); SR(-7, -30, 5, 4, blk); SR(-6, -34, 4, 4, blk); SR(-5, -38, 2, 4, blk);
+      SR(-30, -14, 48, 4, blk); SR(-34, -10, 56, 4, blk); SR(-36, -6, 64, 12, blk); SR(-34, 6, 58, 4, blk); SR(-26, 10, 44, 4, blk);
+      SR(-22, -14, 12, 2, C.SADDLE);
+      SR(-28, 6, 52, 4, wht); SR(-20, 10, 36, 4, wht); SR(14, 4, 12, 2, wht); SR(-24, 0, 12, 6, wht);
+      SR(7, -11, 11, 2, wht); SR(5, -9, 15, 7, wht);
+      SR(-2, 8, 10, 5, blk); SR(0, 13, 9, 4, blk);
+      eb = wht;
+    } else {
+      const body = dead ? C.DEAD : (sk ? C.SICK : C.BODY), fin = dead ? C.DEADFIN : (sk ? C.SICKFIN : C.FIN);
+      SR(-44, -3, 14, 6, body); SR(-48, -4, 4, 8, fin); SR(-54, -12, 6, 8, fin); SR(-54, 4, 6, 8, fin);
+      SR(-6, -22, 10, 4, fin); SR(-10, -26, 7, 4, fin); SR(-13, -30, 4, 4, fin);
+      SR(-12, -18, 24, 4, body); SR(-22, -14, 40, 4, body); SR(-30, -10, 50, 4, body); SR(-34, -6, 58, 12, body);
+      SR(-30, 6, 50, 4, body); SR(-22, 10, 34, 4, body); SR(24, -2, 9, 7, body);
+      SR(-28, 6, 46, 4, C.BELLY); SR(-20, 10, 30, 2, C.BELLY); SR(22, 3, 11, 2, C.BELLY);
+      SR(-6, 8, 8, 4, fin); SR(-8, 12, 6, 4, fin);
+      eb = body;
+    }
+    const ex = P.ex, ey = P.ey, mx = P.mx, my = P.my, ml = P.ml;
+    const blink = (t % 3200) < 140;
+    if (mo === M.DEAD) { for (let i = 0; i < 6; i += 2) { SR(ex - 1 + i, ey - 1 + i, 2, 2, C.EYE); SR(ex + 3 - i, ey - 1 + i, 2, 2, C.EYE); } }
+    else if (an === A.DIZZY) { SR(ex - 1, ey - 1, 6, 6, C.EYE); SR(ex, ey, 4, 4, eb); SR(ex + 1, ey + 1, 2, 2, C.EYE); }
+    else if (an === A.STARTLE) { SR(ex - 1, ey - 2, 6, 7, C.EYE); SR(ex, ey - 1, 2, 2, C.WHITE); }
+    else if (mo === M.SLEEP || blink) SR(ex - 1, ey + 2, 6, 2, C.EYE);
+    else { SR(ex, ey, 4, 5, C.EYE); SR(ex + 1, ey + 1, mo === M.HAPPY ? 2 : 1, mo === M.HAPPY ? 2 : 1, C.WHITE); }
+    if (mo === M.SAD && !blink && an === A.NONE) SR(ex + 1, ey + 6, 2, 3, C.BUBBLE);
+    if (an === A.FEED && ap >= 600) { if (dv(ap, 150) % 2 === 0) SR(mx + 2, my - 1, ml - 1, 3, mc); else SR(mx, my, ml, 1, mc); }
+    else if (an === A.STARTLE) SR(mx + 3, my - 1, ml < 5 ? ml : 5, 3, mc);
+    else if (mo === M.HAPPY) { SR(mx, my, ml, 1, mc); SR(mx - 2, my - 1, 2, 1, mc); SR(mx + ml, my - 1, 2, 1, mc); SR(mx + 1, my + 1, ml - 2, 1, mc); SR(P.chx, P.chy, 7, 3, C.CHEEK); }
+    else if (mo === M.OK) SR(mx, my, ml, 1, mc);
+    else if (mo === M.SAD) { SR(mx, my, ml, 1, mc); SR(mx - 2, my + 1, 2, 1, mc); }
+    else if (mo === M.SICK) { SR(mx, my + 1, dv(ml, 2), 1, mc); SR(mx + dv(ml, 2), my, ml - dv(ml, 2), 1, mc); }
+    else if (mo === M.SLEEP) SR(mx, my, ml - 2, 1, mc);
+    else SR(mx, my + 1, ml, 1, mc);
+    gFlip = false;
+    if (!full) return;
+    if (sk) { SR(-46, -30, 2, 8, C.LOW); SR(-49, -27, 8, 2, C.LOW); }
+    if (mo === M.HAPPY && an === A.NONE) { const p = Math.floor(t / 40) % 100; if (p < 50) icon(I.HEART, cx + sc(P.ex) + 8 + (dv(p, 10) % 2) * 3, cy + sc(P.ty) - 6 - dv(p, 2), 1, C.CHEEK); }
+    if (!S.sleeping && !dead) { const p = Math.floor(t / 50) % 40; if (p < 12) R(cx + sc(P.hx) + ((p >> 2) % 2), cy + sc(P.hy) - p, 2, 2, C.BUBBLE); }
+    if (mo === M.SLEEP && an !== A.SLEEP) { const z = (Math.floor(t / 700) % 2) === 1; T(z ? 'Z' : 'z', cx + sc(34), cy + sc(-30) + (z ? 0 : 4), 2, C.TXT); }
+  }
+  function drawHeader(S) {
+    const vals = [S.hunger, S.fun, S.energy], labs = [S.species === 3 ? I.CUP : I.FORK, S.species === 3 ? I.CIG : I.PAD, I.BOLT], lcol = [C.FOOD, C.PLAY, C.SEL];
+    for (let i = 0; i < 3; i++) {
+      const x0 = 2 + i * 44, id = labs[i];
+      iconK(id, x0 + dv(18 - kW(id, 3, 2), 2), 2 + dv(14 - kH(id, 3, 2), 2), 3, 2, lcol[i]);
+      R(x0 + 20, 5, 22, 8, C.PANEL);
+      const w = Math.floor(vals[i] * 0.20 + 0.5);
+      if (w > 0) R(x0 + 21, 6, w, 6, vals[i] < 25 ? C.LOW : C.OK);
+    }
+    const hw = Math.floor(S.health * 1.31 + 0.5);
+    R(2, 19, 131, 2, C.PANEL);
+    if (hw > 0) R(2, 19, hw, 2, S.health < 30 ? C.LOW : C.OK);
+  }
+  function drawMenu(S, an, sk) {
+    if (S.dead) { const x = dv(W - 44, 2); R(x, MENUY, 44, 22, C.SEL); iconK(I.HEART, x + dv(44 - kW(I.HEART, 3, 2), 2), MENUY + dv(22 - kH(I.HEART, 3, 2), 2), 3, 2, C.BG); return; }
+    const ids = [S.species === 3 ? I.CUP : I.FORK, S.species === 3 ? I.CIG : I.PAD, S.sleeping ? I.SUN : I.MOON, S.species === 3 ? I.BROOM : I.ROD, S.species === 3 ? I.PARTY : I.KIT], cols = [C.FOOD, C.PLAY, C.SEL, C.OK, C.CHEEK];
+    for (let i = 0; i < 5; i++) {
+      const x = 1 + i * 27, id = ids[i], sel = S.menu === i;
+      R(x, MENUY, 26, 22, sel ? C.SEL : C.PANEL);
+      iconK(id, x + dv(26 - kW(id, 3, 2), 2), MENUY + dv(22 - kH(id, 3, 2), 2), 3, 2, sel ? C.BG : cols[i]);
+    }
+  }
+  function drawTrawl(S, t, tap) {
+    const ap = t - S.trawlAt; let e = ap - TRAWL_MS; if (e > TRAWL_END) e = TRAWL_END;
+    const nx = S.trawl === 1 ? 140 - dv(ap * 72, TRAWL_MS) : 68 - dv(e * 190, TRAWL_END);
+    for (let k = 0; k <= 84; k += 7) R(nx + k, 100, 1, 106, C.NET);
+    for (let k = 0; k <= 106; k += 7) R(nx, 100 + k, 85, 1, C.NET);
+    R(nx, 98, 85, 3, C.NETD); R(nx, 204, 85, 3, C.NETD);
+    for (let k = 0; k < 4; k++) R(nx + 4 + k * 24, 93, 6, 6, C.LOW);
+    R(nx + 85, 99, 45, 1, C.NETD); R(nx + 85, 205, 45, 1, C.NETD);
+    if (S.trawl === 1) {
+      R(0, 24, W, 11, (dv(t, 150) % 2) ? C.LOW : C.BG);
+      const w = 'NETZ! TIPPEN!'; T(w, dv(W - tw(w, 1), 2), 26, 1, C.TXT);
+      for (let i = 0; i < TRAWL_NEED; i++) R(4 + i * 13, 38, 11, 5, i < tap ? C.OK : C.PANEL);
+    }
+  }
+  function drawAngel(cx, y, t) {
+    y += (dv(t, 400) % 2) * 2; const f = (dv(t, 300) % 2) * 2;
+    R(cx - 30, y + 6 - f, 22, 5, C.WHITE); R(cx - 26, y + 11 - f, 18, 5, C.REFL); R(cx - 22, y + 16 - f, 14, 4, C.WHITE);
+    R(cx + 8, y + 6 - f, 22, 5, C.WHITE); R(cx + 8, y + 11 - f, 18, 5, C.REFL); R(cx + 8, y + 16 - f, 14, 4, C.WHITE);
+    R(cx - 8, y + 16, 16, 18, C.WHITE); R(cx - 11, y + 30, 22, 4, C.WHITE); R(cx - 3, y + 18, 6, 14, C.REFL);
+    R(cx - 6, y + 4, 12, 12, C.SKINF); R(cx - 4, y + 8, 2, 2, C.EYE); R(cx + 2, y + 8, 2, 2, C.EYE); R(cx - 2, y + 12, 4, 1, C.LIPS);
+    R(cx - 8, y - 4, 16, 2, C.GOLD); R(cx - 10, y - 2, 2, 3, C.GOLD); R(cx + 8, y - 2, 2, 3, C.GOLD); R(cx - 8, y, 16, 2, C.GOLD);
+  }
+  function drawGame(S, t) {
+    let mo = mood(S);
+    const ham = S.species === 3;
+    const bg = S.sleeping ? C.BGS : (isNight(S) ? C.BGN : C.BG);
+    R(0, 0, W, H, bg);
+    if (ham) drawMesse(S.sleeping);
+    drawHeader(S);
+    const pl = ham ? PLH : PL;
+    for (let i = 0; i < S.plastic; i++) { if (ham) drawMess(messAt(S, i), pl[i][0], pl[i][1], 6); else drawPlastic(i, pl[i][0], pl[i][1] + ((Math.floor(t / 600) + i) % 2)); }
+    const alen = (ham && S.anim === A.MEDIC) ? 3000 : 1200;
+    const ap = Math.floor(t - S.animStart), an = (S.anim && ap >= 0 && ap < alen) ? S.anim : A.NONE;
+    if (an === A.FISH && ham) {
+      const i = S.animArg % 8; cleanUp(dv(S.animArg, 8), pl[i][0], pl[i][1], ap);
+    } else if (an === A.FISH) {
+      const i = S.animArg % 8, sx = pl[i][0], sy = pl[i][1], d = sy - 4 - WTOP;
+      const ly = ap < 500 ? WTOP + dv(d * ap, 500) : sy - 4 - dv(d * (ap - 500), 700);
+      R(sx + 4, WTOP, 1, ly - WTOP + 3, C.TXT); R(sx + 1, ly + 3, 4, 1, C.TXT); R(sx + 1, ly + 1, 1, 2, C.TXT);
+      drawPlastic(i, sx, ap < 500 ? sy : ly + 4);
+    } else if (an === A.WAVES && !ham) {
+      for (let r = 0; r < 2; r++) for (let k = 0; k < 16; k++) R((k * 16 + dv(ap, 20)) % 256 - 16, 40 + r * 110 + ((k + r) % 2) * 2, 8, 2, C.BUBBLE);
+    }
+    let jy = 0, dx = 0;
+    if (an === A.PLAY) jy = ham ? 0 : -dv(ap * (1200 - ap), 24000);
+    else if (an === A.WAKE) jy = -dv(ap * (1200 - ap), 60000);
+    else if (an === A.WAVES) jy = ham ? 0 : -((dv(ap, 150) % 2) * 3);
+    else if (an === A.MEDIC && ham) jy = -((dv(ap, 150) % 2) * 3);
+    else if (an === A.STARTLE) jy = ap < 200 ? -dv(ap, 20) : (ap < 600 ? -10 : -dv(1200 - ap, 60));
+    if (an === A.DIZZY) dx = ham ? (dv(ap, 60) % 2) * 10 - 5 : (dv(ap, 60) % 2) * 4 - 2;
+    else if (an === A.WAVES && ham) dx = (dv(ap, 120) % 2) * 6 - 3;
+    if (ham) { gkn = 1; gkd = 1; } else { gkn = 5; gkd = 4; }
+    const party = ham && an === A.MEDIC;
+    let tz = 0, tdx = 0, tap = 0;
+    const trawl = S.trawl && !ham;
+    if (trawl) {
+      tap = S.trawlTaps > TRAWL_NEED + 2 ? TRAWL_NEED + 2 : S.trawlTaps;
+      let e = t - S.trawlAt - TRAWL_MS; if (e > TRAWL_END) e = TRAWL_END;
+      if (S.trawl === 1) tz = -tap * 4; else if (S.trawl === 2) tz = -dv(tap * 4 * (TRAWL_END - e), TRAWL_END); else tdx = (dv(e, 60) % 2) * 6 - 3;
+    }
+    const cx = DCX + dx + tdx, bob = (!ham && !S.sleeping && !S.dead && (Math.floor(t / 500) % 2) === 1) ? 2 : 0, cy = (ham ? (party ? 203 : (S.dead ? HDCY - 34 : HDCY)) : DCY) + bob + jy + tz;
+    const pend = an === A.MEDIC && ap < 500 && !ham;
+    if (pend && mo !== M.SLEEP) mo = M.SICK;
+    const sk = (S.sick || pend) && !S.dead;
+    if (party) { partyLights(ap); partyPole(cx); }
+    if (ham && S.dead) R(cx - 52, cy + 36, 104, 3, C.DESKD);
+    if (S.dead) drawAngel(DCX, ham ? 44 : 52, t);
+    gParty = party; gHip = party ? (dv(ap, 150) % 2) * 3 : 0;
+    drawPet(S, S.species, cx, cy, mo, sk, S.dead, t, an, ap, true);
+    gParty = false; gHip = 0;
+    if (trawl) drawTrawl(S, t, tap);
+    const P = SPC[S.species];
+    if (an === A.FEED) {
+      if (ham) {
+        const tx = cx + sc(P.nx) - 4, ty = cy + sc(P.ny) - 4;
+        if (ap < 600) mug(FOODX + dv((tx - FOODX) * ap, 600), FOODY + dv((ty - FOODY) * ap, 600), ap); else mug(tx, ty + dv(ap, 200) % 2, ap);
+      } else if (ap < 600) {
+        const f = S.animArg ? I.COOKIE : I.WIENER, tx = cx + sc(P.nx), ty = cy + sc(P.ny) - dv(kH(f, 3, 2), 2);
+        iconK(f, FOODX + dv((tx - FOODX) * ap, 600), FOODY + dv((ty - FOODY) * ap, 600), 3, 2, S.animArg ? C.COOKIE : C.WIENER);
+      }
+    } else if (an === A.PLAY) {
+      if (ham) {
+        const mx = cx + 2, my = cy - 58;
+        R(mx, my, 8, 4, C.FILTER); R(mx + 8, my, 22, 4, C.WHITE); R(mx + 8, my + 3, 22, 1, C.REFL); R(mx + 7, my, 1, 4, C.LOW); R(mx + 30, my, 4, 4, (dv(ap, 150) % 2) ? C.EMBER : C.LOW);
+        for (let i = 0; i < 4; i++) { const k = (dv(ap, 8) + i * 12) % 40; R(mx + 31 + ((dv(k, 6) + i) % 2) * 3, my - 5 - k, 3, 3, C.DESKD); }
+      } else {
+        const bb = dv((ap % 400) * (400 - ap % 400), 4000);
+        iconK(I.BALL, cx + sc(P.bx) - 2, cy + sc(P.by) - kH(I.BALL, 3, 2) - bb, 3, 2, C.LOW);
+        if (ap > 900) { const sp = dv(ap - 900, 15); for (let i = 0; i < 5; i++) R(cx + sc(-34) + i * 20, cy + sc(16) + 6 - sp - (i % 2) * 4, 3, 3, C.BUBBLE); }
+      }
+    } else if (an === A.SLEEP) {
+      const my = cy + sc(P.ty);
+      iconK(I.MOON, cx + sc(20), ap < 600 ? -16 + dv((my + 16) * ap, 600) : my, 3, 2, C.SEL);
+      for (let i = 0; i < 4; i++) if ((dv(ap, 200) + i) % 2 === 0) { R(ST[i][0] - 2, ST[i][1], 5, 1, C.SEL); R(ST[i][0], ST[i][1] - 2, 1, 5, C.SEL); }
+    } else if (an === A.WAKE) {
+      iconK(I.SUN, cx + sc(26), cy + sc(P.ty + 14) - dv(20 * ap, 1200), 3, 2, C.SEL);
+    } else if (an === A.MEDIC && ham) {
+      partyFront(cx, cy, ap);
+    } else if (an === A.MEDIC) {
+      if (ap < 500) { const px = cx + sc(P.bx + 2), pe = cy + sc(P.by - 4) - 5, py = WTOP + dv((pe - WTOP) * ap, 500); R(px, py, 5, 5, C.LOW); R(px + 5, py, 5, 5, C.TXT); }
+      else for (let i = 0; i < 4; i++) { const x = cx + sc(-40 + i * 26), y = cy + sc(P.ty + 18) - dv(ap - 500, 30) - (i % 2) * 8; R(x - 2, y, 5, 1, C.OK); R(x, y - 2, 1, 5, C.OK); }
+    } else if (an === A.NEW) {
+      for (let i = 0; i < 3; i++) iconK(I.HEART, cx + sc(-34 + i * 30), cy + sc(P.ty) - dv(ap, 40) + (i % 2) * 6, 3, 2, C.CHEEK);
+    } else if (an === A.DIZZY) {
+      for (let i = 0; i < 3; i++) { const k = (dv(ap, 100) + i * 3) % 8, x = cx + sc(P.ex - 6) + CIR[k][0] * 2, y = cy + sc(P.ty) - 6 + dv(CIR[k][1], 2); R(x - 2, y, 5, 1, C.SEL); R(x, y - 2, 1, 5, C.SEL); }
+    } else if (an === A.STARTLE) {
+      const x = cx + sc(P.qx), y = cy + sc(P.ty + 10); R(x, y, 3, 10, C.LOW); R(x, y + 12, 3, 3, C.LOW);
+    }
+    const ix = ham ? 116 : INFX, iy = ham ? 99 : INFY;
+    if (an === A.NONE && t < S.msgUntil && S.msgIcon >= 0) {
+      const id = S.msgIcon, x = ix - icW(id), y = iy - icH(id);
+      icon(id, x, y, 2, C.TXT);
+      if (S.msgNo) iconNo(id, x, y, 2);
+    }
+    if (!ham && !S.dead) {
+      const name = NAMES[S.species], nw = tw(name, 2) + 4;
+      R(CORNX - nw + 1, NAMEY, nw - 2, 18, C.SEL); R(CORNX - nw, NAMEY + 1, nw, 16, C.SEL);
+      T(name, CORNX - nw + 3, NAMEY + 2, 2, C.BG);
+    }
+    if (!S.dead) {
+      const buf = String(Math.floor(S.age / 60));
+      if (ham) { const ax = CORNX - tw(buf, 1) - 9; icon(I.CLOCK, ax, 204, 1, C.DIM); T(buf, ax + 9, 204, 1, C.DIM); }
+      else { const cw = kW(I.CLOCK, 3, 2), ax = CORNX - tw(buf, 2) - cw - 2; iconK(I.CLOCK, ax, AGEY + 3, 3, 2, C.DIM); T(buf, ax + cw + 3, AGEY, 2, C.DIM); }
+    }
+    if (S.dead) {
+      R(0, 158, W, 82, C.BGS);
+      const nm = NAMES[S.species], s2 = tw(nm, 2) <= 125 ? 2 : 1;
+      T(nm, dv(W - tw(nm, s2), 2), s2 === 2 ? 164 : 168, s2, C.SEL);
+      T('ist jetzt an einem', dv(W - tw('ist jetzt an einem', 1), 2), 184, 1, C.TXT);
+      T('besseren Ort', dv(W - tw('besseren Ort', 1), 2), 194, 1, C.TXT);
+      R(3, 210, 129, 24, C.SEL); T('Neues Spiel', dv(W - tw('Neues Spiel', 1), 2), 218, 1, C.BG);
+    } else drawMenu(S, an, sk);
+  }
+  const drawBars = (x, y, n, on, off) => { for (let i = 0; i < 3; i++) R(x + i * 7, y + 12 - i * 4, 5, 4 + i * 4, i < n ? on : off); };
+  const backRow = (y, sel, h = 26) => { R(3, y, 129, h, sel ? C.SEL : C.PANEL); iconK(I.BACK, INFX - dv(kW(I.BACK, 3, 2), 2), y + dv(h - kH(I.BACK, 3, 2), 2), 3, 2, sel ? C.BG : C.TXT); };
+  function drawSettings(S, t) {
+    R(0, 0, W, H, C.BGS);
+    const ids = [I.NEWG, I.FAST, I.SPK, I.WAVE, I.BATT, I.WIFI, I.DL, I.HELP, I.BACK];
+    for (let row = 0; row < SET_ROWS.length; row++) {
+      const r = SET_ROWS[row], y = 4 + row * 24, sel = S.uiSel === row, fg = sel ? C.BG : C.TXT;
+      if (r === 8) { backRow(y, sel, 22); continue; }
+      R(3, y, 129, 22, sel ? C.SEL : C.PANEL);
+      if (r === 0) T('Neu', 8, y + 5, 2, fg);
+      else iconK(ids[r], 8 + dv(20 - kW(ids[r], 3, 2), 2), y + dv(24 - kH(ids[r], 3, 2), 2), 3, 2, fg);
+      if (r === 0) { if (S.species === 3) { gkn = 1; gkd = 6; drawPet(S, 3, 104, y + 17, M.HAPPY, false, false, t, A.NONE, 0, false); } else { gkn = 1; gkd = 4; drawPet(S, S.species, 104, y + 14, M.HAPPY, false, false, t, A.NONE, 0, false); } }
+      else if (r === 1) { const v = S.speed === 0 ? '1x' : (S.speed === 1 ? '10x' : '50x'); T(v, 128 - tw(v, 2), y + 4, 2, fg); }
+      else if (r === 2 || r === 3) { const n = r === 2 ? S.vol : S.sens; if (n === 0) iconK(I.CROSSX, 110, y + 7, 3, 2, sel ? C.BG : C.LOW); else drawBars(105, y + 5, n, fg, sel ? C.FIN : C.DIM); }
+      else if (r === 4) {
+        const b = S.batt < 0 ? '--' : S.batt + '%', x = 128 - tw(b, 2); T(b, x, y + 4, 2, fg);
+        if (S.chg) iconK(I.BOLT, x - 13, y + 6, 3, 2, sel ? C.BG : C.SEL);
+      }
+      else if (r === 5) iconK(S.wifiOk ? I.CHECK : I.CROSSX, 112, y + 7, 3, 2, sel ? C.BG : (S.wifiOk ? C.OK : C.LOW));
+      else if (r === 6) { const b = 'v' + FW_NAME; T(b, 128 - tw(b, 2), y + 4, 2, fg); }
+    }
+    const cr = '(c) 2026 Daniel Lassak';
+    T(cr, dv(W - tw(cr, 1), 2) + 1, 220, 1, S.uiSel === SET_ROWS.length ? C.SEL : C.DIM);
+    const vb = 'Version ' + FW_NAME; T(vb, dv(W - tw(vb, 1), 2) + 1, 230, 1, C.DIM);
+  }
+  function drawAkku(S, t) {
+    R(0, 0, W, H, C.BGS);
+    const b = S.batt < 0 ? '--' : S.batt + '%', x = dv(W - tw(b, 3), 2); T(b, x, 12, 3, C.TXT);
+    if (S.chg) iconK(I.BOLT, x - 20, 14, 3, 2, C.SEL);
+    R(3, 46, 129, 78, C.PANEL);
+    T('24h', 8, 50, 1, C.DIM); T('jetzt', 127 - tw('jetzt', 1), 50, 1, C.DIM);
+    for (let i = 0; i < 24; i++) {
+      const v = S.blog[i], bx = 8 + i * 5;
+      if (v > 100) { R(bx, 116, 4, 1, C.DIM); continue; }
+      let bh = dv(v * 56, 100); if (bh < 1) bh = 1;
+      R(bx, 117 - bh, 4, bh, v >= 50 ? C.OK : (v >= 20 ? C.SEL : C.LOW));
+    }
+    T(S.slpFail === 0 ? 'Schlaf ok' : 'Schlaf: ' + S.slpFail + ' Fehler', 8, 130, 1, S.slpFail ? C.LOW : C.DIM);
+    T('Tiefschlaf: ' + S.deepN + 'x', 8, 142, 1, C.DIM);
+    R(3, 162, 129, 24, S.uiSel === 0 ? C.SEL : C.PANEL);
+    T('Aus', INFX - dv(tw('Aus', 2), 2), 167, 2, S.uiSel === 0 ? C.BG : C.TXT);
+    backRow(192, S.uiSel === 1, 24);
+  }
+  function drawManual(S, t) {
+    R(0, 0, W, H, C.BGS);
+    T('ANLEITUNG ' + (S.uiSel + 1) + '/3', 6, 5, 1, C.SEL); R(3, 16, 129, 1, C.DIM);
+    if (S.uiSel === 0 && MANUAL_PHONE) {
+      const kk = ['A', 'B', 'B'], a1 = ['Ausfuehren', 'Weiter', 'Lang halten:'], a2 = ['(grosse Taste)', '(kleine Taste)', 'oeffnet Menue'];
+      for (let i = 0; i < 3; i++) {
+        const y = 24 + i * 34;
+        R(4, y, 38, 18, C.SEL); T(kk[i], 4 + dv(38 - tw(kk[i], 2), 2), y + 2, 2, C.BG);
+        T(a1[i], 46, y + 1, 1, C.TXT); T(a2[i], 46, y + 10, 1, C.DIM);
+      }
+      T('B waehlt ein Symbol,', 6, 128, 1, C.TXT); T('A fuehrt es aus.', 6, 138, 1, C.TXT);
+      T('Waehle dein Tier und', 6, 160, 1, C.TXT); T('kuemmere dich gut', 6, 170, 1, C.TXT); T('darum. Viel Spass!', 6, 180, 1, C.TXT);
+    } else if (S.uiSel === 0) {
+      const kk = ['A', 'B', 'B+', 'PWR'], a1 = ['Ausfuehren', 'Weiter', 'Lang halten:', 'Kurz druecken:'], a2 = ['(Taste vorne)', '(Taste Seite)', 'Menue', 'Display aus'];
+      for (let i = 0; i < 4; i++) {
+        const y = 24 + i * 34;
+        R(4, y, 38, 18, C.SEL); T(kk[i], 4 + dv(38 - tw(kk[i], 2), 2), y + 2, 2, C.BG);
+        T(a1[i], 46, y + 1, 1, C.TXT); T(a2[i], 46, y + 10, 1, C.DIM);
+      }
+      T('Waehle dein Tier und', 6, 168, 1, C.TXT); T('kuemmere dich gut', 6, 178, 1, C.TXT); T('darum. Viel Spass!', 6, 188, 1, C.TXT);
+    } else if (S.uiSel === 1) {
+      const ids = [I.FORK, I.PAD, I.MOON, I.ROD, I.KIT], cols = [C.FOOD, C.PLAY, C.SEL, C.OK, C.CHEEK];
+      const a1 = ['Futter geben', 'Spielen', 'Schlafen legen', 'Plastik angeln', 'Medizin, wenn'], a2 = ['gegen Hunger', 'macht Spass', 'nochmal = wecken', 'Wasser sauber', 'er krank ist'];
+      for (let i = 0; i < 5; i++) {
+        const y = 22 + i * 30;
+        R(3, y, 129, 26, C.PANEL);
+        iconK(ids[i], 8 + dv(20 - kW(ids[i], 3, 2), 2), y + dv(26 - kH(ids[i], 3, 2), 2), 3, 2, cols[i]);
+        T(a1[i], 36, y + 4, 1, C.TXT); T(a2[i], 36, y + 14, 1, C.DIM);
+      }
+      T('Oben: Hunger, Spass,', 6, 178, 1, C.TXT); T('Energie, Gesundheit.', 6, 188, 1, C.TXT); T('Leere Balken = Hilfe!', 6, 198, 1, C.LOW);
+    } else if (MANUAL_PHONE) {
+      const ln = ['Schuetteln', 'Unter dem Spiel', 'einschalten, dann:', 'sanft = streicheln', 'wild = Schwindel', '', 'Trawling', 'Netz naht! Schnell', 'A tippen, dann weicht', 'das Tier aus.', '', 'App zu', 'Das Tier schlaeft,', 'bis du wiederkommst.'];
+      for (let i = 0; i < ln.length; i++) T(ln[i], 6, 26 + i * 13, 1, (i === 0 || i === 6 || i === 11) ? C.SEL : C.TXT);
+    } else {
+      const ln = ['Schuetteln', 'sanft = streicheln', 'wild = Schwindel', '', 'Trawling', 'Netz naht! Schnell', 'A tippen, dann weicht', 'das Tier aus.', '', 'Display aus', 'Das Tier schlaeft,', 'Zeit laeuft weiter.'];
+      for (let i = 0; i < 12; i++) T(ln[i], 6, 26 + i * 13, 1, (i === 0 || i === 4 || i === 9) ? C.SEL : C.TXT);
+    }
+    T(S.uiSel === 2 ? "A: Los geht's!" : 'A weiter  B lang: zu', 6, 226, 1, C.DIM);
+  }
+  function drawPicker(S, t) {
+    R(0, 0, W, H, C.BGS);
+    for (let r = 0; r < 3; r++) {
+      const y = 4 + r * 62, sel = S.uiSel === r;
+      R(3, y, 129, 60, sel ? C.SEL : C.PANEL);
+      gkn = 1; gkd = 2; drawPet(S, r, INFX, y + 24, M.HAPPY, false, false, t, A.NONE, 0, false);
+      T(NAMES[r], INFX - dv(tw(NAMES[r], 1), 2), y + 47, 1, sel ? C.BG : C.TXT);
+    }
+    if (S.first) T('Waehle dein Tier', dv(W - tw('Waehle dein Tier', 1), 2), 210, 1, C.TXT);
+    else backRow(4 + 3 * 62, S.uiSel === 3);
+    if (S.uiSel === (S.first ? 3 : 4)) R(W - 4, H - 4, 2, 2, C.SEL);
+  }
+  function drawWifi(S, t) {
+    R(0, 0, W, H, C.BGS);
+    iconK(I.WIFI, INFX - dv(kW(I.WIFI, 2, 1), 2), 10, 2, 1, C.TXT);
+    const lines = ['Am iPhone ins WLAN', 'Delfino-Setup gehen.', '', 'Die Seite oeffnet', 'sich von selbst,', 'sonst in Safari:', '192.168.4.1', '', 'Dort dein WLAN', 'eintragen.'];
+    for (let i = 0; i < 10; i++) T(lines[i], 6, 40 + i * 12, 1, (i === 1 || i === 6) ? C.SEL : C.TXT);
+    if (S.netState === 3) iconK(I.CHECK, INFX - dv(kW(I.CHECK, 2, 1), 2), 170, 2, 1, C.OK);
+    backRow(210, true);
+  }
+  function drawUpdate(S, t) {
+    R(0, 0, W, H, C.BGS);
+    iconK(I.DL, INFX - dv(kW(I.DL, 2, 1), 2), 12, 2, 1, C.TXT);
+    let msg = '', ic = -1, icc = C.OK;
+    if (S.netState === 1) msg = 'Verbinde ...';
+    else if (S.netState === 2) msg = 'Lade Update';
+    else if (S.netState === 5) { msg = 'Schon aktuell'; ic = I.CHECK; }
+    else if (S.netState === 6) { msg = 'Fertig, Neustart'; ic = I.CHECK; }
+    else if (S.netState === 4) {
+      msg = S.netErr === 1 ? 'Erst WLAN einrichten' : (S.netErr === 2 ? 'WLAN nicht gefunden' : (S.netErr === 3 ? 'Kein Update gefunden' : 'Update fehlgeschlagen'));
+      ic = I.CROSSX; icc = C.LOW;
+    }
+    T(msg, INFX - dv(tw(msg, 1), 2), 50, 1, C.TXT);
+    if (S.netState === 2) { R(10, 70, 115, 10, C.PANEL); R(11, 71, dv(113 * S.netPct, 100), 8, C.OK); }
+    if (ic >= 0) iconK(ic, INFX - dv(kW(ic, 2, 1), 2), 92, 2, 1, icc);
+    if (S.netState !== 1 && S.netState !== 2 && S.netState !== 6) backRow(210, true);
+  }
+  const isq = (n) => { let x = 0; while ((x + 1) * (x + 1) <= n) x++; return x; };
+  const disc = (cx, cy, r, c) => { for (let dy = -r; dy <= r; dy++) { const w = isq(r * r - dy * dy); R(cx - w, cy + dy, 2 * w + 1, 1, c); } };
+  const glove = (gx, gy, c, acc) => {
+    R(gx, gy - 8, 3, 8, c); R(gx + 4, gy - 10, 3, 10, c); R(gx + 8, gy - 9, 3, 9, c); R(gx + 12, gy - 7, 3, 7, c);
+    R(gx, gy, 15, 12, c); R(gx - 5, gy + 3, 5, 3, c); R(gx - 4, gy + 1, 3, 3, c);
+    R(gx, gy + 4, 15, 2, acc); R(gx + 1, gy + 12, 13, 4, acc);
+  };
+  function drawBall(S, t) {
+    R(0, 0, W, H, C.BALLBG);
+    const title = 'Esmeraldas VT Orakel'; T(title, dv(W - tw(title, 1), 2), 4, 1, C.SEL);
+    const ap = Math.floor(t - S.ballAt), think = S.ballAns >= 0 && ap >= 0 && ap < 2500;
+    R(4, 14, 127, 86, C.TXT); R(2, 16, 131, 82, C.TXT); R(62, 100, 12, 3, C.TXT); R(64, 103, 8, 2, C.TXT); R(66, 105, 4, 2, C.TXT);
+    if (think) { const n = dv(ap, 250) % 3 + 1; for (let i = 0; i < n; i++) R(52 + i * 12, 54, 6, 6, C.BG); }
+    else if (S.ballAns < 0 || ap >= 10500) T('?', 58, 47, 3, C.BG);
+    else {
+      const lines = ANSWERS[S.ballAns].split('|'), n = lines.length, y = 57 - n * 9 + 1;
+      for (let i = 0; i < n; i++) T(lines[i], 67 - dv(tw(lines[i], 2), 2), y + i * 18, 2, C.BG);
+    }
+    const x = 67;
+    R(x - 18, 108, 36, 4, C.HELM); R(x - 22, 112, 44, 8, C.HELM); R(x - 27, 120, 54, 4, C.HELMB); R(x - 2, 108, 4, 12, C.HELMB); R(x - 14, 111, 8, 2, C.HELMS);
+    R(x - 24, 124, 8, 28, C.HAIR); R(x + 16, 124, 8, 28, C.HAIR);
+    R(x - 16, 124, 32, 26, C.SKINF); R(x - 12, 150, 24, 4, C.SKINF);
+    R(x - 11, 130, 7, 2, C.SHADOW); R(x + 4, 130, 7, 2, C.SHADOW);
+    if ((t % 3000) < 120) { R(x - 10, 134, 5, 1, C.EYE); R(x + 5, 134, 5, 1, C.EYE); } else { R(x - 10, 132, 5, 3, C.EYE); R(x + 5, 132, 5, 3, C.EYE); }
+    R(x - 5, 143, 10, 2, C.LIPS);
+    R(x - 23, 148, 3, 6, C.GOLD); R(x + 20, 148, 3, 6, C.GOLD);
+    R(x - 5, 154, 10, 4, C.SKINF); R(x - 30, 158, 60, 44, C.BLOUSE);
+    R(x - 30, 158, 22, 44, C.VESTY); R(x + 8, 158, 22, 44, C.VESTY);
+    R(x - 30, 178, 22, 3, C.REFL); R(x + 8, 178, 22, 3, C.REFL); R(x - 30, 188, 22, 3, C.REFL); R(x + 8, 188, 22, 3, C.REFL);
+    R(0, 212, W, 28, C.CLOTH); R(0, 212, W, 2, C.GOLD);
+    R(x - 12, 213, 24, 5, C.GOLD); R(x - 30, 210, 10, 5, C.SKINF); R(x + 20, 210, 10, 5, C.SKINF);
+    R(8, 216, 10, 20, C.EYE); R(14, 206, 2, 10, C.EYE); R(10, 220, 6, 4, C.OK); R(10, 227, 6, 1, C.HELMB); R(10, 230, 6, 1, C.HELMB);
+    glove(103, 220, C.GLOVE2, C.SEL); glove(115, 222, C.GLOVE, C.VEST);
+    disc(x, 200, 15, think ? ((dv(ap, 100) % 2) ? C.BALLWIN : C.ORB2) : C.ORB); R(x - 7, 192, 4, 4, C.WHITE);
+    if (think) for (let k = 1; k <= dv(ap, 150) % 3 + 1; k++) R(18 + k * 4, 204 - k * 2, 2, 4 + k * 4, C.SEL);
+  }
+  return function drawScene(S, t) {
+    if (S.ui === 1) drawSettings(S, t);
+    else if (S.ui === 2) drawPicker(S, t);
+    else if (S.ui === 3) drawWifi(S, t);
+    else if (S.ui === 4) drawUpdate(S, t);
+    else if (S.ui === 5) drawBall(S, t);
+    else if (S.ui === 6) drawAkku(S, t);
+    else if (S.ui === 7) drawManual(S, t);
+    else drawGame(S, t);
+  };
+}
+// ===== ENDE CORE =====
+
+SET_ROWS = [0, 1, 2, 3, 7, 8]; MANUAL_PHONE = true;   // Handy: neues Spiel, Zeitraffer, Ton, Sensoren, Anleitung, zurueck
+(function () {
+  const cv = document.getElementById('lcd'), ctx = cv.getContext('2d'), SC = 4;
+  ctx.setTransform(SC, 0, 0, SC, 0, 0); ctx.textBaseline = 'alphabetic'; ctx.imageSmoothingEnabled = false;
+  const cache = {};
+  const css = (c) => cache[c] || (cache[c] = (() => {
+    const r5 = (c >> 11) & 31, g6 = (c >> 5) & 63, b5 = c & 31;
+    return 'rgb(' + ((r5 << 3) | (r5 >> 2)) + ',' + ((g6 << 2) | (g6 >> 4)) + ',' + ((b5 << 3) | (b5 >> 2)) + ')';
+  })());
+  const g = {
+    rect: (x, y, w, h, c) => { ctx.fillStyle = css(c); ctx.fillRect(x, y, w, h); },
+    text: (s, x, y, size, c) => {
+      ctx.fillStyle = css(c); ctx.font = '700 ' + (10 * size) + 'px ui-monospace, Menlo, "DejaVu Sans Mono", monospace';
+      for (let i = 0; i < s.length; i++) ctx.fillText(s[i], x + i * 6 * size, y + 7 * size);   // Grundlinie: Schrift sitzt auf jedem Geraet im Kasten
+    }
+  };
+  const drawScene = makeDraw(g);
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'delfino-web';
+  const SPEEDF = [1, 10, 50];
+  const clockNow = () => Math.floor(Date.now() / 1000) - new Date().getTimezoneOffset() * 60;
+  let S = newEgg((Math.random() * 4294967296) >>> 0), hadSave = false;
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) { const o = JSON.parse(raw); if (o && typeof o.hunger === 'number') { S = Object.assign(S, o, { msgIcon: -1, msgUntil: 0, anim: 0, snd: 0, coolUntil: 0, ui: 0, req: 0, first: 0, man: 0, trawl: 0 }); hadSave = true; } }
+  } catch (e) {}
+  if (!hadSave) { S.ui = 2; S.first = 1; S.man = 1; }   // erster Start: erst ein Tier waehlen
+  const snap = () => ({ dead: S.dead, age: S.age, sp: S.species, trawl: S.trawl, ui: S.ui });
+  let stPrev = snap();   // Statistik: vorheriger Zustand (vor dem Nachholen)
+  // Zeit, in der die Seite zu war, nachholen (das Tier hat geschlafen, 10x langsamer)
+  const resume = () => {
+    if (!S.now) S.now = clockNow();
+    if (S.lastSeen) { const el = (Date.now() - S.lastSeen) / 1000; if (el > 2) catchUp(S, S.now + Math.floor(el)); }   // echte Zeit, das Tier hat geschlafen
+    S.lastSeen = Date.now();
+  };
+  resume();
+  const save = () => { S.lastSeen = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else { resume(); last = performance.now(); } });
+  window.addEventListener('pagehide', save);
+
+  // Offline: ein Service Worker legt die App im iPhone ab und schaut im Hintergrund nach neuen Versionen
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.onmessage = (e) => {   // neue Version gefunden: mit Nummer anzeigen
+      const d = e.data, v = d && d.version;
+      if (d === 'update' || (d && d.type === 'update')) { $('update').textContent = v ? 'Version ' + v + ' ist da – antippen zum Laden' : 'Neue Version da – antippen zum Laden'; $('update').hidden = false; }
+    };
+    const check = () => navigator.serviceWorker.ready.then((reg) => { const w = navigator.serviceWorker.controller || reg.active; if (w) w.postMessage('check'); }).catch(() => {});
+    setTimeout(check, 1500);   // kurz nach dem Start bei GitHub nachsehen
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });   // und beim Zurueckkehren in die App
+  }
+  $('update').addEventListener('click', () => { save(); location.reload(); });
+
+  // Ton
+  let actx = null;
+  const audio = () => { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (actx && actx.state === 'suspended') actx.resume(); return actx; };
+  const GAIN = [0, 0.015, 0.035, 0.07];
+  function tone(f, ms) {
+    const a = audio(); if (!a || !S.vol) return;
+    const o = a.createOscillator(), gn = a.createGain();
+    o.type = 'square'; o.frequency.value = f; gn.gain.value = GAIN[S.vol]; o.connect(gn); gn.connect(a.destination);
+    o.start(); o.stop(a.currentTime + ms / 1000);
+  }
+  let playId = -1, playIdx = -1, playStart = 0, lastAlert = performance.now();
+
+  // Schuetteln ueber den Bewegungssensor (gleiche Schwellen wie am Stick)
+  const SOFT = [0, 1.2, 0.9, 0.7], WILD = [0, 2.4, 1.8, 1.4];
+  let motionOn = false, shSum = 0, shN = 0, shWin = performance.now();
+  function onMotion(e) {
+    const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
+    shSum += Math.abs(Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z) / 9.81 - 1); shN++;
+  }
+  async function enableMotion() {   // auch fuers Orakel
+    if (motionOn) return;
+    try {
+      if (typeof DeviceMotionEvent === 'undefined') { $('motion').textContent = 'Schütteln geht hier nicht'; return; }
+      if (typeof DeviceMotionEvent.requestPermission === 'function') {
+        const r = await DeviceMotionEvent.requestPermission();
+        if (r !== 'granted') { $('motion').textContent = 'Schütteln nicht erlaubt'; return; }
+      }
+      window.addEventListener('devicemotion', onMotion); motionOn = true;
+      $('motion').textContent = 'Schütteln an'; $('motion').classList.add('on');
+    } catch (e) { $('motion').textContent = 'Schütteln einschalten'; }
+  }
+  $('motion').addEventListener('click', () => { audio(); enableMotion(); });
+
+  // Tasten: A = ausfuehren, B = weiter, B lang = Menue
+  const now = () => performance.now();
+  let lastAct = performance.now();
+  const after = () => { lastAct = now(); if (!S.snd) sfx(S, now(), SND.CLICK); save(); };
+  const doNext = () => { audio(); pressNext(S); after(); };
+  const doOk = () => { audio(); pressOk(S, now()); after(); };
+  const doLong = () => { audio(); pressLong(S); after(); };
+  const press = (el, on) => el.classList.toggle('down', on);
+  let held = false, holdTimer = 0;
+  $('b').addEventListener('pointerdown', () => { press($('b'), true); held = false; clearTimeout(holdTimer); holdTimer = setTimeout(() => { held = true; doLong(); }, 600); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('b').addEventListener(ev, () => { press($('b'), false); clearTimeout(holdTimer); });
+  $('b').addEventListener('click', () => { if (held) { held = false; return; } doNext(); });
+  $('a').addEventListener('pointerdown', () => press($('a'), true));
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('a').addEventListener(ev, () => press($('a'), false));
+  $('a').addEventListener('click', doOk);
+  document.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    if (k === 'a' || k === 'enter') { e.preventDefault(); doOk(); }
+    else if (k === 'b' || k === 'arrowright') { e.preventDefault(); doNext(); }
+    else if (k === 'm') { e.preventDefault(); doLong(); }
+  });
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (standalone) $('hint').hidden = true;
+  // iPhone im Browser: Anleitung, wie Delfino auf den Home-Bildschirm kommt
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let hideInst = false; try { hideInst = localStorage.getItem('delfino-install-hide') === '1'; } catch (e) {}
+  if (isIos && !standalone && !hideInst) $('install').hidden = false;
+  $('inst-ok').addEventListener('click', () => { $('install').hidden = true; });
+  $('inst-never').addEventListener('click', () => { $('install').hidden = true; try { localStorage.setItem('delfino-install-hide', '1'); } catch (e) {} });
+
+  // Mitteilungen: "Hamsti hat Hunger", "Da riecht was komisch" (Tier gestorben).
+  // Ohne eigenen Server kann das Handy nur melden, solange die App noch laeuft oder das Geraet Zeitplan-Mitteilungen kann.
+  const SHORT = ['Delfino', 'Orki', 'Schildi', 'Hamsti'];
+  let notifOn = false; try { notifOn = 'Notification' in window && Notification.permission === 'granted' && localStorage.getItem('delfino-notif') !== '0'; } catch (e) {}   // erlaubt = an
+  const canNotify = 'Notification' in window && 'serviceWorker' in navigator;
+  if (canNotify) { $('notif').hidden = false; if (notifOn) { $('notif').textContent = 'Mitteilungen an'; $('notif').classList.add('on'); } }
+  const askNotif = async () => {
+    try { localStorage.setItem('delfino-notif-asked', '1'); } catch (e) {}
+    try {
+      const r = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+      notifOn = r === 'granted'; try { localStorage.setItem('delfino-notif', notifOn ? '1' : '0'); } catch (e) {}
+      if (typeof logEv === 'function') logEv('push', { x: notifOn ? 1 : 0 });
+      $('notif').textContent = notifOn ? 'Mitteilungen an' : 'Mitteilungen nicht erlaubt'; $('notif').classList.toggle('on', notifOn);
+    } catch (e) { $('notif').textContent = 'Mitteilungen gehen hier nicht'; }
+  };
+  $('notif').addEventListener('click', () => {
+    if (!canNotify) return;
+    if (!standalone && isIos) { $('install').hidden = false; return; }   // iPhone: erst zum Home-Bildschirm hinzufuegen
+    askNotif();
+  });
+  // Erstes Oeffnen (als App bzw. in einem Browser, der es kann): gleich fragen. Das Erlauben braucht einen Fingertipp.
+  let asked = false; try { asked = localStorage.getItem('delfino-notif-asked') === '1'; } catch (e) {}
+  if (canNotify && !asked && Notification.permission === 'default' && (standalone || !isIos)) $('askn').hidden = false;
+  $('askn-yes').addEventListener('click', () => { $('askn').hidden = true; askNotif(); });
+  $('askn-no').addEventListener('click', () => { $('askn').hidden = true; try { localStorage.setItem('delfino-notif-asked', '1'); } catch (e) {} });
+  const showNote = (title, body, tag, delayMs) => navigator.serviceWorker.ready.then((reg) => {
+    const o = { body, tag, icon: 'icon.png' };
+    if (delayMs && 'showTrigger' in Notification.prototype && typeof TimestampTrigger !== 'undefined') o.showTrigger = new TimestampTrigger(Date.now() + delayMs);
+    else if (delayMs) return;
+    return reg.showNotification(title, o);
+  }).catch(() => {});
+  const needText = (c) => {
+    const nm = SHORT[c.species];
+    if (c.dead) return ['dead', nm + ' ist gestorben', 'Da riecht was komisch.'];
+    if (c.hunger < 25) return ['h', nm + ' hat Hunger', 'Schau mal nach ihm.'];
+    if (c.fun < 25) return ['f', nm + ' langweilt sich', 'Schau mal nach ihm.'];
+    if (c.energy < 25) return ['e', nm + ' ist müde', 'Schau mal nach ihm.'];
+    if (c.plastic >= 3) return ['p', c.species === 3 ? 'Bei ' + nm + ' sieht es wild aus' : 'Plastik bei ' + nm, 'Schau mal nach ihm.'];
+    return null;
+  };
+  let lastNeed = '';
+  const checkNotify = () => {   // laeuft die App noch (z. B. kurz im Hintergrund), kommt die Meldung sofort
+    if (!notifOn || !document.hidden) { const n0 = needText(S); lastNeed = n0 ? n0[0] : ''; return; }
+    const n = needText(S);
+    if (n && n[0] !== lastNeed) showNote(n[1], n[2], 'need-' + n[0]);
+    lastNeed = n ? n[0] : '';
+  };
+  const planNotes = () => {   // App zu: berechnen, wann ihm etwas fehlt (Tier schlaeft), und als Zeitplan-Mitteilung vormerken, falls das Geraet das kann
+    if (!notifOn || !('showTrigger' in Notification.prototype)) return;
+    const c = JSON.parse(JSON.stringify(S)), seen = {};
+    for (let i = 1; i <= 8640 && !c.dead; i++) {
+      c.now += 10; c.sleeping = true; step(c);
+      const n = needText(c); if (n && !seen[n[0]]) { seen[n[0]] = 1; showNote(n[1], n[2], 'plan-' + n[0], i * 10000); }
+    }
+    if (c.dead) { const n = needText(c); showNote(n[1], n[2], 'plan-dead', 8640 * 10000); }
+  };
+  const clearPlans = () => navigator.serviceWorker.ready.then((reg) => reg.getNotifications({ includeTriggered: true })).then((l) => l.forEach((n) => { if (n.tag && n.tag.startsWith('plan-')) n.close(); })).catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); planNotes(); } else clearPlans(); });
+
+  /* =========================================================================
+     STATISTIK – wie bei Backstage Brawl: anonyme Ereignisse in Firestore (gleiches Projekt).
+     Monats-Dokumente „delfisJJMMnn“ (Teile nn = 00, 01, …; Regel: genau 12 Zeichen a–z/0–9, max. 50.000 Zeichen).
+     Auswertung: statistik.html (nicht verlinkt). Gesendet wird nur von github.io aus.
+     ========================================================================= */
+  const FS_BASE = 'https://firestore.googleapis.com/v1/projects/posmaster-1fb94/databases/(default)/documents/sync/';
+  const FS_KEY = 'key=AIzaSyDmYVHhpwJ13MAD28G8BEcIX_M0HEXFme0';
+  const STATS_ON = location.hostname.endsWith('github.io') && !/[?&]nostats/.test(location.search);
+  async function fsLoad(id) {
+    const r = await fetch(FS_BASE + id + '?' + FS_KEY, { cache: 'no-store' });
+    if (r.status === 404) return { data: {}, ut: null };
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json(); let data = {};
+    try { data = JSON.parse(d.fields.data.stringValue); } catch (e) { /* leer */ }
+    return { data, ut: d.updateTime };
+  }
+  async function fsWrite(id, data, ut) {   // ut: nur schreiben, wenn seitdem niemand geschrieben hat; null = Dokument darf noch nicht existieren
+    const pre = ut ? '&currentDocument.updateTime=' + encodeURIComponent(ut) : '&currentDocument.exists=false';
+    const r = await fetch(FS_BASE + id + '?' + FS_KEY + pre, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: { data: { stringValue: JSON.stringify(data) } } }) });
+    return r.ok;
+  }
+  const PART_MAX = 45000, partId = (prefix, p) => prefix + String(p).padStart(2, '0');
+  const monthKey = (ms) => { const d = new Date(ms); return String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0'); };
+  async function appendParts(prefix, key, items) {
+    for (let p = 0; p < 100; p++) {
+      const id = partId(prefix, p); let full = false;
+      for (let tries = 0; tries < 4; tries++) {
+        const { data, ut } = await fsLoad(id);
+        if (data.full) { full = true; break; }
+        const next = { [key]: (Array.isArray(data[key]) ? data[key] : []).concat(items) };
+        if (JSON.stringify(next).length > PART_MAX) { await fsWrite(id, Object.assign({}, data, { full: true }), ut); full = true; break; }
+        if (await fsWrite(id, next, ut)) return true;
+      }
+      if (!full) return false;
+    }
+    return false;
+  }
+  const DEVID = (() => { try { let d = localStorage.getItem('delf-id'); if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem('delf-id', d); } return d; } catch (e) { return 'x'; } })();
+  const DEV = (isIos ? 'iOS' : /android/i.test(navigator.userAgent) ? 'Android' : 'Desktop') + (standalone ? ' App' : '');
+  let statQ = (() => { try { return JSON.parse(localStorage.getItem('delf-statq') || '[]'); } catch (e) { return []; } })(), statBusy = false;
+  const saveQ = () => { try { localStorage.setItem('delf-statq', JSON.stringify(statQ.slice(-300))); } catch (e) { /* egal */ } };
+  function logEv(e, extra) {   // e: start, neu, tod, trawl, anl, push
+    if (!STATS_ON) return;
+    statQ.push(Object.assign({ v: FW_NAME, e, sp: S.species, id: DEVID, dev: DEV, at: Date.now() }, extra || {}));
+    saveQ(); flushStats();
+  }
+  async function flushStats() {
+    if (statBusy || !statQ.length || !STATS_ON) return;
+    statBusy = true;
+    try {
+      while (statQ.length) {
+        const id = 'delfis' + monthKey(statQ[0].at), batch = statQ.filter((q) => 'delfis' + monthKey(q.at) === id);
+        const ok = await appendParts(id, 'r', batch);
+        if (!ok) break;
+        statQ = statQ.filter((q) => !batch.includes(q)); saveQ();
+      }
+    } catch (e) { /* offline – spaeter nochmal */ }
+    statBusy = false;
+  }
+  function watchStats() {   // Zustandswechsel als Ereignisse zaehlen
+    const p = stPrev, n = snap();
+    if (n.age < p.age || n.sp !== p.sp) logEv('neu', { x: S.species === 3 ? 1 : 0 });
+    if (!p.dead && n.dead) logEv('tod', { a: Math.round(S.age / 60) });
+    if (p.trawl === 1 && n.trawl >= 2) logEv('trawl', { x: n.trawl === 2 ? 1 : 0 });
+    if (p.ui !== 7 && n.ui === 7 && S.man !== 2) logEv('anl');
+    stPrev = n;
+  }
+  let lastStart = 0;
+  const logStart = () => { if (Date.now() - lastStart > 30 * 60000) { lastStart = Date.now(); logEv('start', { a: Math.round(S.age / 60) }); } };   // App geoeffnet (hoechstens alle 30 min)
+  logStart(); flushStats();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { logStart(); flushStats(); } });
+
+  let last = performance.now(), acc = 0, lastSave = 0, lastTrawl = 0, lastNote = 0, lastStat = 0;
+  function frame(t) {
+    const dt = Math.min(0.25, (t - last) / 1000); last = t;
+    acc += dt * SPEEDF[S.speed]; let n = 0; while (acc >= 1 && n < 5000) { step(S); S.now += 1; acc -= 1; n++; }
+    trawlTick(S, t);
+    if (S.ui === 0 && t - lastAct < 20000 && t - lastTrawl >= 1000) { lastTrawl = t; if (rnd(S) % 240 === 0) { trawlStart(S, t); if (S.trawl) lastAct = t; } }   // Trawling nur, wenn man gerade spielt
+    if (t - lastNote >= 5000) { lastNote = t; checkNotify(); }
+    if (t - lastStat >= 1000) { lastStat = t; watchStats(); }
+    if (motionOn && t - shWin >= 1000) {
+      if (shN && S.ui === 5 && shSum / shN > SOFT[S.sens || 2]) gBall(S, t);
+      else if (shN && S.ui === 0 && S.sens > 0) { const avg = shSum / shN; if (avg > WILD[S.sens]) gShake(S, t, 2); else if (avg > SOFT[S.sens]) gShake(S, t, 1); }
+      shSum = 0; shN = 0; shWin = t;
+    }
+    if (needs(S) && !S.sleeping && S.ui === 0 && t - lastAlert >= 60000) { sfx(S, t, SND.ALERT); lastAlert = t; }
+    if (S.snd) { playId = S.vol ? S.snd : -1; playStart = S.sndStart; playIdx = -1; S.snd = 0; if (playId >= 0 && !MELS[playId]) playId = -1; }
+    if (playId >= 0) {
+      const m = MELS[playId], e = t - playStart; let am = 0, i = 0;
+      while (m[i] >= 0 && e >= am + m[i + 1]) { am += m[i + 1]; i += 2; }
+      if (m[i] < 0) playId = -1; else if (i !== playIdx) { playIdx = i; if (m[i] > 0) tone(m[i], m[i + 1]); }
+    }
+    drawScene(S, t);
+    if (t - lastSave > 5000) { save(); lastSave = t; }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

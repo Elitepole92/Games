@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Delfino Statistik</title>
+<style>
+:root{--bg:#06182a;--panel:#0d2740;--line:#1d3d5c;--text:#eaf4fb;--muted:#8fb0c8;--accent:#ffcf4a;--good:#5be37d;--bad:#ff7a6a}
+:root[data-theme="light"]{--bg:#f3f7fb;--panel:#fff;--line:#dbe5ee;--text:#12263a;--muted:#5d7488;--accent:#b8860b;--good:#2e8b3a;--bad:#c4402f}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#f3f7fb;--panel:#fff;--line:#dbe5ee;--text:#12263a;--muted:#5d7488;--accent:#b8860b;--good:#2e8b3a;--bad:#c4402f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:26px;margin:0 0 4px}
+h2{font-size:18px;margin:28px 0 10px}
+.sub{color:var(--muted);margin:0 0 16px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px}
+select,button{font:inherit;padding:7px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
+button{cursor:pointer}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.tile b{display:block;font-size:24px}
+.tile span{color:var(--muted);font-size:13px}
+.wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600;font-size:13px;background:var(--panel)}
+tr:last-child td{border-bottom:0}
+.mut{color:var(--muted)}.good{color:var(--good);font-weight:700}.bad{color:var(--bad);font-weight:700}
+.bars{display:inline-block;height:10px;background:var(--accent);border-radius:3px;vertical-align:middle;margin-left:6px}
+#status{color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Delfino – Statistik</h1>
+  <p class="sub">Anonyme Nutzung der Handy-App über alle Spieler (ohne Namen, ohne Cookies). Gerät = zufällige Kennung pro Handy.</p>
+  <div class="bar">
+    <label>Zeitraum <select id="days"><option value="1">heute</option><option value="7">7 Tage</option><option value="30" selected>30 Tage</option><option value="90">90 Tage</option><option value="365">1 Jahr</option></select></label>
+    <label>Version <select id="ver"><option value="">alle</option></select></label>
+    <button id="reload">Neu laden</button>
+    <span id="status">Lade …</span>
+  </div>
+  <div class="tiles" id="tiles"></div>
+  <h2>Tiere</h2>
+  <p class="sub">Wie oft gewählt, wie oft gestorben, wie lange sie im Schnitt gelebt haben und wie das Trawling ausgeht.</p>
+  <div class="wrap"><table id="pets"></table></div>
+  <h2>Tage</h2>
+  <div class="wrap"><table id="daysT"></table></div>
+  <h2>Geräte und Versionen</h2>
+  <div class="wrap"><table id="devs"></table></div>
+</main>
+<script>
+'use strict';
+const BASE = 'https://firestore.googleapis.com/v1/projects/posmaster-1fb94/databases/(default)/documents/sync/';
+const KEY = 'key=AIzaSyDmYVHhpwJ13MAD28G8BEcIX_M0HEXFme0';
+const NAMES = ['Delfino', 'Orki', 'Schildi', 'Medien Hamster'];
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const monthKey = (ms) => { const d = new Date(ms); return String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0'); };
+const dayKey = (ms) => new Date(ms).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
+const fmtH = (min) => min >= 60 ? (min / 60).toFixed(1).replace('.', ',') + ' h' : Math.round(min) + ' min';
+async function load(id) {
+  const r = await fetch(BASE + id + '?' + KEY, { cache: 'no-store' });
+  if (r.status === 404) return {};
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const d = await r.json(); try { return JSON.parse(d.fields.data.stringValue); } catch (e) { return {}; }
+}
+async function loadParts(prefix, key) {   // Teile prefix+00, +01, … (max. 50.000 Zeichen pro Dokument)
+  const out = [];
+  for (let p = 0; p < 100; p++) { const d = await load(prefix + String(p).padStart(2, '0')); out.push(...(Array.isArray(d[key]) ? d[key] : [])); if (!d.full) break; }
+  return out;
+}
+let ALL = [];
+async function reload() {
+  $('status').textContent = 'Lade …';
+  try {
+    const n = +$('days').value, from = n === 1 ? new Date().setHours(0, 0, 0, 0) : Date.now() - n * 864e5, months = new Set();
+    for (let t = from; t <= Date.now() + 864e5; t += 864e5) months.add(monthKey(t));
+    ALL = (await Promise.all([...months].map((m) => loadParts('delfis' + m, 'r')))).flat().filter((r) => r.at >= from);
+    const vers = [...new Set(ALL.map((r) => r.v))].sort().reverse(), cur = $('ver').value;
+    $('ver').innerHTML = '<option value="">alle</option>' + vers.map((v) => `<option${v === cur ? ' selected' : ''}>${esc(v)}</option>`).join('');
+    $('status').textContent = 'Stand: ' + new Date().toLocaleString('de-DE');
+    render();
+  } catch (e) { $('status').textContent = 'Fehler beim Laden: ' + e.message; }
+}
+function render() {
+  const ver = $('ver').value, R = ALL.filter((r) => !ver || r.v === ver);
+  const ev = (e) => R.filter((r) => r.e === e), devs = new Set(R.map((r) => r.id));
+  const tods = ev('tod'), trawl = ev('trawl'), push = ev('push');
+  const avgLife = tods.length ? tods.reduce((a, r) => a + (r.a || 0), 0) / tods.length : 0;
+  const trOk = trawl.filter((r) => r.x).length;
+  $('tiles').innerHTML = [
+    [devs.size, 'Geräte'], [ev('start').length, 'App-Starts'], [ev('neu').length, 'neue Tiere'], [tods.length, 'gestorben'],
+    [tods.length ? fmtH(avgLife) : '–', 'Ø Lebensdauer'], [trawl.length ? Math.round(100 * trOk / trawl.length) + '%' : '–', 'Trawling geschafft'],
+    [ev('neu').filter((r) => r.x).length, 'Hamster gefunden'], [push.filter((r) => r.x).length + ' / ' + push.length, 'Mitteilungen erlaubt'], [ev('anl').length, 'Anleitung geöffnet']
+  ].map(([v, l]) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('');
+  // Tiere
+  const P = NAMES.map(() => ({ neu: 0, tod: 0, life: 0, tOk: 0, tN: 0 }));
+  for (const r of R) { const p = P[r.sp]; if (!p) continue;
+    if (r.e === 'neu') p.neu++; if (r.e === 'tod') { p.tod++; p.life += r.a || 0; } if (r.e === 'trawl') { p.tN++; if (r.x) p.tOk++; } }
+  const maxNeu = Math.max(1, ...P.map((p) => p.neu));
+  $('pets').innerHTML = '<tr><th>Tier</th><th>Gewählt</th><th>Gestorben</th><th>Ø Lebensdauer</th><th>Trawling geschafft</th></tr>' +
+    P.map((p, i) => `<tr><td>${NAMES[i]}${i === 3 ? ' <span class="mut">(versteckt)</span>' : ''}</td><td>${p.neu}<span class="bars" style="width:${Math.round(60 * p.neu / maxNeu)}px"></span></td>` +
+      `<td>${p.tod}</td><td>${p.tod ? fmtH(p.life / p.tod) : '<span class="mut">–</span>'}</td>` +
+      `<td>${i === 3 ? '<span class="mut">gibt es nicht</span>' : p.tN ? `<span class="${p.tOk / p.tN >= 0.5 ? 'good' : 'bad'}">${p.tOk} von ${p.tN}</span>` : '<span class="mut">–</span>'}</td></tr>`).join('');
+  // Tage
+  const D = new Map();
+  for (const r of R.slice().sort((a, b) => b.at - a.at)) { const k = dayKey(r.at), d = D.get(k) || { s: 0, ids: new Set(), neu: 0, tod: 0 }; d.ids.add(r.id); if (r.e === 'start') d.s++; if (r.e === 'neu') d.neu++; if (r.e === 'tod') d.tod++; D.set(k, d); }
+  $('daysT').innerHTML = '<tr><th>Tag</th><th>Geräte</th><th>App-Starts</th><th>neue Tiere</th><th>gestorben</th></tr>' +
+    (D.size ? [...D].map(([k, d]) => `<tr><td>${k}</td><td>${d.ids.size}</td><td>${d.s}</td><td>${d.neu}</td><td>${d.tod}</td></tr>`).join('') : '<tr><td colspan="5" class="mut">Noch keine Daten in diesem Zeitraum.</td></tr>');
+  // Geraete und Versionen
+  const G = new Map(); for (const r of R) { const k = r.dev || '?', g = G.get(k) || new Set(); g.add(r.id); G.set(k, g); }
+  const V = new Map(); for (const r of R) { const k = r.v || '?', g = V.get(k) || new Set(); g.add(r.id); V.set(k, g); }
+  $('devs').innerHTML = '<tr><th>Gerät</th><th>Geräte</th></tr>' + [...G].sort((a, b) => b[1].size - a[1].size).map(([k, g]) => `<tr><td>${esc(k)}</td><td>${g.size}</td></tr>`).join('') +
+    '<tr><th>Version</th><th>Geräte</th></tr>' + [...V].sort().reverse().map(([k, g]) => `<tr><td>${esc(k)}</td><td>${g.size}</td></tr>`).join('');
+}
+$('reload').onclick = reload; $('days').onchange = reload; $('ver').onchange = render;
+reload();
+</script>
+</body>
+</html>
