@@ -1,7 +1,7 @@
 // Delfino offline: Die App liegt im Speicher des Handys und startet auch ohne Internet.
 // Die Seite fragt nach dem Start (und beim Zurueckkehren) mit 'check' nach einer neuen Version:
 // Ist bei GitHub eine neuere da, wird sie gespeichert und die Seite bekommt 'update' -> Hinweis.
-const CACHE = 'delfino-1';
+const CACHE = 'delfino-2';
 const FILES = ['./', './index.html', './icon.png', './manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
@@ -31,9 +31,20 @@ self.addEventListener('fetch', (e) => {
   })());
 });
 
+self.addEventListener('push', (e) => {   // Push-Nachricht (von Hand per Action oder vom Alarm)
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data ? e.data.text() : '' }; }
+  const title = d.title || d.body || 'Delfino', body = d.title ? (d.body || '') : '';
+  e.waitUntil(self.registration.showNotification(title, { body, icon: 'icon.png', badge: 'icon.png', tag: d.tag || 'delfino', data: { url: d.url || './' } }));
+});
+
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => (l[0] ? l[0].focus() : self.clients.openWindow('./'))));
+  const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => {
+    for (const c of l) if (c.url.startsWith(self.registration.scope) && 'focus' in c) return c.focus();
+    return self.clients.openWindow(url);
+  }));
 });
 
 self.addEventListener('message', (e) => {

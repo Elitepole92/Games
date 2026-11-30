@@ -4,7 +4,7 @@
 |---|---|---|
 | `medienhamster/` | **Medienhamster 3D** – 3D-Backstage-Abenteuer mit dem Medienhamster aus Backstage Brawl. Level 1 „Katakomben der Messe“ (ca. 450 m), Level 2 „Mainstage“ mit Endgegner „Der Rigger“. | v1.0 |
 | `backstage-rallye/` | **Backstage Rallye** – 2D-Rennen durch die Halle: Start auf dem Hubwagen, mit XP aufsteigen zum Stapler und Teleskopsteiger. Fahrer: ITler, Hallenmeister, Medien Hamster, Headrigger. 1 Spieler gegen CPU, 2 Spieler im Split-Screen, Touch fürs iPhone/iPad. Läuft auch per `file://`. | v1.0 |
-| `delfino/` | **Delfino** – Pixel-Tamagotchi (Delfino, Orki, Schildi; der Medien Hamster ist versteckt) für Handy und M5StickS3. Offline spielbar, Mitteilungen, anonyme Statistik. Firmware für den Stick unter `delfino/firmware/`. | 3.4.2 |
+| `delfino/` | **Delfino** – Pixel-Tamagotchi (Delfino, Orki, Schildi; der Medien Hamster ist versteckt) für Handy und M5StickS3. Offline spielbar, Mitteilungen, anonyme Statistik. Firmware für den Stick unter `delfino/firmware/`. | 3.5.0 |
 
 Jedes Spiel liegt in einem eigenen Unterordner und ist unter `https://elitepole92.github.io/Games/<ordner>/` erreichbar.
 Lokal testen: Ordner mit einem kleinen Webserver öffnen, z. B. `npx serve .`, dann `/medienhamster/` aufrufen (ES-Module brauchen einen Server, `file://` geht nicht).
@@ -24,7 +24,8 @@ Neue Version veröffentlichen: in allen Dateien `?v=10` auf die nächste Zahl ho
 ## Push-Benachrichtigungen
 
 - Anmeldungen landen in Firestore (`gamespushs00`, `01`, …).
-- Senden: **Actions → „Games – Push senden“ → Run workflow** (Überschrift, Text, Spiel bzw. „alle“).
+- Senden: **Actions → „Games – Push senden“ → Run workflow** (Überschrift, Text, Spiel bzw. „alle“; für Delfino: `delfino`).
+- **Delfino-Alarm** (automatisch): Die Delfino-App legt laufend ab, wann das Tier ohne Betreuung fast tot wäre (`sync/delfialarmNN`). Die Action **„Delfino – Alarm“** schaut alle 15 Minuten nach und schickt dann „<Tier> braucht dich!“ – nur wenn die App seit 10 Minuten zu ist, pro Mal nur einmal. Hinweis: GitHub pausiert zeitgesteuerte Actions, wenn im Repo 60 Tage lang nichts passiert.
 - Einmalig nötig: Repo-Secret `GAMES_VAPID_PRIVATE_KEY` (Settings → Secrets and variables → Actions).
 - iPhone: Push geht nur, wenn das Spiel als App auf dem Home-Bildschirm liegt (Teilen → „Zum Home-Bildschirm“).
 

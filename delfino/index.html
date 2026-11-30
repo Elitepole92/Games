@@ -109,7 +109,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 <p class="hint" id="hint">Tipp: In Safari über Teilen → „Zum Home-Bildschirm“ wird Delfino zur App. Das Spiel zählt anonym mit (ohne Namen, ohne Cookies).</p>
 <script>
 const FW_VERSION = 0;
-const FW_NAME = '3.4.2';
+const FW_NAME = '3.5.0';
 // ===== TAMA CORE (Logik + Zeichnen, 135x240 hochkant) – identisch mit dem Sketch =====
 const rgb = (r, g, b) => ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
 const C = {
@@ -1224,6 +1224,7 @@ SET_ROWS = [0, 1, 2, 3, 7, 8]; MANUAL_PHONE = true;   // Handy: neues Spiel, Zei
       const r = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
       notifOn = r === 'granted'; try { localStorage.setItem('delfino-notif', notifOn ? '1' : '0'); } catch (e) {}
       if (typeof logEv === 'function') logEv('push', { x: notifOn ? 1 : 0 });
+      if (notifOn) pushSubscribe().then(() => upsertAlarm()).catch(() => {});   // echte Push-Anmeldung (Games-Repo)
       $('notif').textContent = notifOn ? 'Mitteilungen an' : 'Mitteilungen nicht erlaubt'; $('notif').classList.toggle('on', notifOn);
     } catch (e) { $('notif').textContent = 'Mitteilungen gehen hier nicht'; }
   };
@@ -1344,7 +1345,63 @@ SET_ROWS = [0, 1, 2, 3, 7, 8]; MANUAL_PHONE = true;   // Handy: neues Spiel, Zei
   logStart(); flushStats();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { logStart(); flushStats(); } });
 
-  let last = performance.now(), acc = 0, lastSave = 0, lastTrawl = 0, lastNote = 0, lastStat = 0;
+  /* =========================================================================
+     PUSH – wie beim Medienhamster (Games-Repo): Anmeldung in „gamespushsNN“ mit g: 'delfino'.
+     Von Hand senden: Actions → „Games – Push senden“ (Spiel: delfino).
+     ALARM: Die App rechnet laufend aus, wann das Tier ohne dich fast tot waere (App zu = Tier schlaeft, wie beim Nachholen),
+     und legt das in „delfialarmNN“ ab. Die Action „Delfino – Alarm“ schaut alle 15 min nach und schickt dann eine Nachricht.
+     ========================================================================= */
+  const PUSH_KEY = 'BEY7sz7g93OVSSjAe1e47oE6U7hS5WfJasH1UI1A_4zu-kxMblnKALCW76WWfz-IYXHrlzpKEmBgi3MhNMUSkaU';
+  const PUSH_OK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext &&
+    location.hostname.endsWith('github.io') && (!isIos || standalone);
+  const b64key = (k) => { const p = '='.repeat((4 - k.length % 4) % 4), raw = atob((k + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...raw].map((ch) => ch.charCodeAt(0))); };
+  async function pushSubscribe() {   // nach dem Erlauben: beim Push-Dienst anmelden und die Anmeldung in Firestore ablegen
+    if (!PUSH_OK || Notification.permission !== 'granted') return null;
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64key(PUSH_KEY) });
+    const j = sub.toJSON(); let known = null; try { known = localStorage.getItem('delf-pushsub'); } catch (e) {}
+    if (known !== j.endpoint) {
+      const ok = await appendParts('gamespushs', 's', [{ e: j.endpoint, k: j.keys, g: 'delfino', dev: DEV, d: Date.now() }]);
+      if (ok) try { localStorage.setItem('delf-pushsub', j.endpoint); } catch (e) {}
+    }
+    return j;
+  }
+  const ALARM_HP = 25;   // "fast tot": Gesundheit unter 25 %
+  function alarmTime() {   // App jetzt zu: wann waere es so weit? (wie beim Nachholen: Tier schlaeft, 10 s je Schritt, hoechstens eine Woche)
+    if (S.dead) return 0;
+    const c = JSON.parse(JSON.stringify(S));
+    for (let i = 1; i <= 60480; i++) { c.now += 10; c.sleeping = true; step(c); if (c.dead || c.health < ALARM_HP) return Date.now() + i * 10000; }
+    return 0;
+  }
+  let alarmBusy = false;
+  async function upsertAlarm() {   // eigenen Eintrag (per Geraete-Kennung) in delfialarm00, 01, … ersetzen oder anhaengen
+    if (alarmBusy || !PUSH_OK || Notification.permission !== 'granted') return;
+    alarmBusy = true;
+    try {
+      const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+      if (!sub) return;
+      const j = sub.toJSON(), rec = { id: DEVID, e: j.endpoint, k: j.keys, at: alarmTime(), sp: S.species, u: Date.now(), s: 0 };
+      for (let p = 0; p < 100; p++) {
+        const id = 'delfialarm' + String(p).padStart(2, '0'); let full = false, done = false;
+        for (let tries = 0; tries < 4 && !done; tries++) {
+          const { data, ut } = await fsLoad(id);
+          const list = Array.isArray(data.a) ? data.a : [], i = list.findIndex((x) => x.id === DEVID);
+          if (i < 0 && data.full) { full = true; break; }
+          if (i >= 0) list[i] = rec; else list.push(rec);
+          const next = Object.assign({}, data, { a: list });
+          if (i < 0 && JSON.stringify(next).length > PART_MAX) { await fsWrite(id, Object.assign({}, data, { full: true }), ut); full = true; break; }
+          done = await fsWrite(id, next, ut);
+        }
+        if (done || !full) break;
+      }
+    } catch (e) { /* offline – beim naechsten Mal */ }
+    finally { alarmBusy = false; }
+  }
+  if (PUSH_OK && Notification.permission === 'granted') pushSubscribe().then(() => upsertAlarm()).catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (document.hidden) upsertAlarm(); });
+
+  let last = performance.now(), acc = 0, lastSave = 0, lastTrawl = 0, lastNote = 0, lastStat = 0, lastAlarm = performance.now();
   function frame(t) {
     const dt = Math.min(0.25, (t - last) / 1000); last = t;
     acc += dt * SPEEDF[S.speed]; let n = 0; while (acc >= 1 && n < 5000) { step(S); S.now += 1; acc -= 1; n++; }
@@ -1352,6 +1409,7 @@ SET_ROWS = [0, 1, 2, 3, 7, 8]; MANUAL_PHONE = true;   // Handy: neues Spiel, Zei
     if (S.ui === 0 && t - lastAct < 20000 && t - lastTrawl >= 1000) { lastTrawl = t; if (rnd(S) % 240 === 0) { trawlStart(S, t); if (S.trawl) lastAct = t; } }   // Trawling nur, wenn man gerade spielt
     if (t - lastNote >= 5000) { lastNote = t; checkNotify(); }
     if (t - lastStat >= 1000) { lastStat = t; watchStats(); }
+    if (t - lastAlarm >= 120000) { lastAlarm = t; upsertAlarm(); }   // alle 2 min den Alarm-Zeitpunkt auffrischen
     if (motionOn && t - shWin >= 1000) {
       if (shN && S.ui === 5 && shSum / shN > SOFT[S.sens || 2]) gBall(S, t);
       else if (shN && S.ui === 0 && S.sens > 0) { const avg = shSum / shN; if (avg > WILD[S.sens]) gShake(S, t, 2); else if (avg > SOFT[S.sens]) gShake(S, t, 1); }
