@@ -19,11 +19,27 @@ async function save(doc, data) {
     body: JSON.stringify({ fields: { data: { stringValue: JSON.stringify(data) } } }) });
   return r.ok;
 }
+async function logSent(items) {   // gesendete Alarme in die Statistik (sync/delfisJJMMnn), damit man Senden und Ankommen vergleichen kann
+  const d = new Date(), prefix = 'delfis' + String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0');
+  for (let p = 0; p < 100; p++) {
+    const id = prefix + String(p).padStart(2, '0'); let full = false;
+    for (let tries = 0; tries < 4; tries++) {
+      const doc = await loadDoc(id), data = doc ? doc.data : {};
+      if (data.full) { full = true; break; }
+      const next = Object.assign({}, data, { r: (Array.isArray(data.r) ? data.r : []).concat(items) });
+      if (JSON.stringify(next).length > 45000) { full = true; break; }
+      const pre = doc ? '&currentDocument.updateTime=' + encodeURIComponent(doc.ut) : '&currentDocument.exists=false';
+      const w = await fetch(BASE + id + '?' + KEY + pre, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { data: { stringValue: JSON.stringify(next) } } }) });
+      if (w.ok) return;
+    }
+    if (!full) return;
+  }
+}
 (async () => {
   const priv = process.env.VAPID_PRIVATE_KEY;
   if (!priv) throw new Error('Secret GAMES_VAPID_PRIVATE_KEY fehlt (Repo → Settings → Secrets and variables → Actions)');
   webpush.setVapidDetails('https://elitepole92.github.io/Games/', PUBLIC_KEY, priv);
-  const now = Date.now(); let sent = 0, dead = 0, due = 0;
+  const now = Date.now(); let sent = 0, dead = 0, due = 0; const tx = [];
   for (let p = 0; p < 100; p++) {
     const id = 'delfialarm' + String(p).padStart(2, '0'); let doc = await loadDoc(id);
     if (!doc) break;
@@ -39,8 +55,8 @@ async function save(doc, data) {
       const nm = NAMES[x.sp] || 'Delfino', h = x.d ? Math.round((x.d - now) / 3600000) : 0, isLast = !first(x);
       const body = isLast ? 'Letzte Chance! In ' + Math.max(1, h) + ' Stunden ist es zu spaet.'
         : h >= 2 ? 'Ohne dich haelt er nur noch etwa ' + h + ' Stunden durch.' : 'Es geht ihm richtig schlecht – schau schnell nach ihm.';
-      const payload = JSON.stringify({ title: nm + ' braucht dich!', body: body.replace('haelt', 'hält').replace('spaet', 'spät'), url: './', tag: 'delfino-alarm' });
-      try { await webpush.sendNotification({ endpoint: x.e, keys: x.k }, payload, { TTL: 6 * 3600 }); (isLast ? done2 : done).add(x.id); sent++; }
+      const payload = JSON.stringify({ title: nm + ' braucht dich!', body: body.replace('haelt', 'hält').replace('spaet', 'spät'), url: './', tag: 'delfino-alarm', id: x.id, sp: x.sp, kind: isLast ? 'letzte' : 'alarm' });
+      try { await webpush.sendNotification({ endpoint: x.e, keys: x.k }, payload, { TTL: 6 * 3600 }); (isLast ? done2 : done).add(x.id); sent++; tx.push({ v: 'alarm', e: 'pushtx', sp: x.sp, id: x.id, x: isLast ? 'letzte' : 'alarm', h, at: Date.now() }); }
       catch (e) { if (e.statusCode === 404 || e.statusCode === 410) { gone.add(x.id); dead++; } else console.log('Fehler', e.statusCode || '', (e.body || e.message || '').toString().slice(0, 120)); }
     }
     if (!done.size && !done2.size && !gone.size) { if (!doc.data.full) break; continue; }
@@ -52,5 +68,6 @@ async function save(doc, data) {
     }
     if (!doc.data.full) break;
   }
+  if (tx.length) await logSent(tx);
   console.log(`Faellig: ${due}  ·  gesendet: ${sent}  ·  abgelaufen entfernt: ${dead}`);
 })().catch((e) => { console.error(e.message); process.exit(1); });

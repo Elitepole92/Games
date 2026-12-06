@@ -47,6 +47,9 @@ tr:last-child td{border-bottom:0}
   <h2>Tiere</h2>
   <p class="sub">Wie oft gewählt, wie oft gestorben, wie lange sie im Schnitt gelebt haben und wie das Trawling ausgeht.</p>
   <div class="wrap"><table id="pets"></table></div>
+  <h2>Push-Nachrichten</h2>
+  <p class="sub">Gesendet = von der Alarm-Action verschickt. Angekommen = das Handy hat sie empfangen und angezeigt (auch von Hand geschickte Nachrichten).</p>
+  <div class="wrap"><table id="push"></table></div>
   <h2>Tage</h2>
   <div class="wrap"><table id="daysT"></table></div>
   <h2>Geräte und Versionen</h2>
@@ -88,14 +91,14 @@ async function reload() {
 }
 function render() {
   const ver = $('ver').value, R = ALL.filter((r) => !ver || r.v === ver);
-  const ev = (e) => R.filter((r) => r.e === e), devs = new Set(R.map((r) => r.id));
+  const ev = (e) => R.filter((r) => r.e === e), devs = new Set(R.filter((r) => r.e !== 'pushtx' && r.e !== 'pushrx').map((r) => r.id));
   const tods = ev('tod'), trawl = ev('trawl'), push = ev('push');
   const avgLife = tods.length ? tods.reduce((a, r) => a + (r.a || 0), 0) / tods.length : 0;
   const trOk = trawl.filter((r) => r.x).length;
   $('tiles').innerHTML = [
     [devs.size, 'Geräte'], [ev('start').length, 'App-Starts'], [ev('neu').length, 'neue Tiere'], [tods.length, 'gestorben'],
     [tods.length ? fmtH(avgLife) : '–', 'Ø Lebensdauer'], [trawl.length ? Math.round(100 * trOk / trawl.length) + '%' : '–', 'Trawling geschafft'],
-    [ev('neu').filter((r) => r.x).length, 'Hamster gefunden'], [push.filter((r) => r.x).length + ' / ' + push.length, 'Mitteilungen erlaubt'], [ev('anl').length, 'Anleitung geöffnet']
+    [ev('pushtx').length + ' / ' + ev('pushrx').length, 'Push gesendet / angekommen'], [ev('neu').filter((r) => r.x).length, 'Hamster gefunden'], [push.filter((r) => r.x).length + ' / ' + push.length, 'Mitteilungen erlaubt'], [ev('anl').length, 'Anleitung geöffnet']
   ].map(([v, l]) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('');
   // Tiere
   const P = NAMES.map(() => ({ neu: 0, tod: 0, life: 0, tOk: 0, tN: 0 }));
@@ -106,14 +109,24 @@ function render() {
     P.map((p, i) => `<tr><td>${NAMES[i]}${i === 3 ? ' <span class="mut">(versteckt)</span>' : ''}</td><td>${p.neu}<span class="bars" style="width:${Math.round(60 * p.neu / maxNeu)}px"></span></td>` +
       `<td>${p.tod}</td><td>${p.tod ? fmtH(p.life / p.tod) : '<span class="mut">–</span>'}</td>` +
       `<td>${i === 3 ? '<span class="mut">gibt es nicht</span>' : p.tN ? `<span class="${p.tOk / p.tN >= 0.5 ? 'good' : 'bad'}">${p.tOk} von ${p.tN}</span>` : '<span class="mut">–</span>'}</td></tr>`).join('');
+  // Push: gesendet und angekommen, neueste zuerst; gesendete Alarme mit passender Ankunft (gleiche Kennung, innerhalb von 6 h)
+  const PX = R.filter((r) => r.e === 'pushtx' || r.e === 'pushrx').sort((a, b) => b.at - a.at).slice(0, 40);
+  const fmtD = (ms) => new Date(ms).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const KIND = { alarm: 'Alarm', letzte: 'Letzte Chance', hand: 'von Hand' };
+  $('push').innerHTML = '<tr><th>Zeit</th><th>Was</th><th>Art</th><th>Tier</th><th>Gerät</th></tr>' + (PX.length ? PX.map((r) => {
+    const tx = r.e === 'pushtx', ok = tx && R.some((q) => q.e === 'pushrx' && q.id === r.id && q.at >= r.at && q.at - r.at < 6 * 3600000);
+    return `<tr><td>${fmtD(r.at)}</td><td>${tx ? 'gesendet ' + (ok ? '<span class="good">angekommen</span>' : '<span class="bad">nicht bestätigt</span>') : '<span class="good">angekommen</span>'}</td>` +
+      `<td>${esc(KIND[r.x] || r.x || '')}${tx && r.h ? ' <span class="mut">(noch ' + r.h + ' h)</span>' : ''}</td><td>${r.sp >= 0 && NAMES[r.sp] ? NAMES[r.sp] : '<span class="mut">–</span>'}</td><td class="mut">${esc(r.id || '')}</td></tr>`; }).join('')
+    : '<tr><td colspan="5" class="mut">Noch keine Push-Nachrichten in diesem Zeitraum.</td></tr>');
   // Tage
   const D = new Map();
-  for (const r of R.slice().sort((a, b) => b.at - a.at)) { const k = dayKey(r.at), d = D.get(k) || { s: 0, ids: new Set(), neu: 0, tod: 0 }; d.ids.add(r.id); if (r.e === 'start') d.s++; if (r.e === 'neu') d.neu++; if (r.e === 'tod') d.tod++; D.set(k, d); }
+  for (const r of R.filter((q) => q.e !== 'pushtx' && q.e !== 'pushrx').sort((a, b) => b.at - a.at)) { const k = dayKey(r.at), d = D.get(k) || { s: 0, ids: new Set(), neu: 0, tod: 0 }; d.ids.add(r.id); if (r.e === 'start') d.s++; if (r.e === 'neu') d.neu++; if (r.e === 'tod') d.tod++; D.set(k, d); }
   $('daysT').innerHTML = '<tr><th>Tag</th><th>Geräte</th><th>App-Starts</th><th>neue Tiere</th><th>gestorben</th></tr>' +
     (D.size ? [...D].map(([k, d]) => `<tr><td>${k}</td><td>${d.ids.size}</td><td>${d.s}</td><td>${d.neu}</td><td>${d.tod}</td></tr>`).join('') : '<tr><td colspan="5" class="mut">Noch keine Daten in diesem Zeitraum.</td></tr>');
   // Geraete und Versionen
-  const G = new Map(); for (const r of R) { const k = r.dev || '?', g = G.get(k) || new Set(); g.add(r.id); G.set(k, g); }
-  const V = new Map(); for (const r of R) { const k = r.v || '?', g = V.get(k) || new Set(); g.add(r.id); V.set(k, g); }
+  const RA = R.filter((q) => q.e !== 'pushtx' && q.e !== 'pushrx');
+  const G = new Map(); for (const r of RA) { const k = r.dev || '?', g = G.get(k) || new Set(); g.add(r.id); G.set(k, g); }
+  const V = new Map(); for (const r of RA) { const k = r.v || '?', g = V.get(k) || new Set(); g.add(r.id); V.set(k, g); }
   $('devs').innerHTML = '<tr><th>Gerät</th><th>Geräte</th></tr>' + [...G].sort((a, b) => b[1].size - a[1].size).map(([k, g]) => `<tr><td>${esc(k)}</td><td>${g.size}</td></tr>`).join('') +
     '<tr><th>Version</th><th>Geräte</th></tr>' + [...V].sort().reverse().map(([k, g]) => `<tr><td>${esc(k)}</td><td>${g.size}</td></tr>`).join('');
 }
