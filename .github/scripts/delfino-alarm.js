@@ -1,6 +1,7 @@
 // Delfino-Alarm: schickt eine Push-Nachricht, wenn ein Tier ohne Betreuung fast tot ist.
 // Die App legt dafuer pro Geraet einen Zeitpunkt in Firestore ab (Teil-Dokumente delfialarm00, 01, …).
-// Gesendet wird, wenn der Zeitpunkt erreicht ist und die App seit mindestens 10 min zu ist; pro Eintrag nur einmal.
+// Gesendet wird, wenn der Zeitpunkt erreicht ist (spaetestens 24 h vor dem Tod) und die App seit mindestens 10 min zu ist;
+// eine zweite Nachricht, wenn es weniger als 8 h bis zum Tod sind. GitHub startet die Action oft nur alle paar Stunden – daher der Vorlauf.
 const webpush = require('web-push');
 const PUBLIC_KEY = 'BEY7sz7g93OVSSjAe1e47oE6U7hS5WfJasH1UI1A_4zu-kxMblnKALCW76WWfz-IYXHrlzpKEmBgi3MhNMUSkaU';
 const BASE = 'https://firestore.googleapis.com/v1/projects/posmaster-1fb94/databases/(default)/documents/sync/';
@@ -27,19 +28,25 @@ async function save(doc, data) {
     const id = 'delfialarm' + String(p).padStart(2, '0'); let doc = await loadDoc(id);
     if (!doc) break;
     const list = Array.isArray(doc.data.a) ? doc.data.a : [];
-    const todo = list.filter((x) => x.at && !x.s && x.at <= now && now - (x.u || 0) >= IDLE_MS);
-    const done = new Set(), gone = new Set();
+    // 1. Nachricht: Zeitpunkt erreicht (spaetestens 24 h vor dem Tod). 2. Nachricht: weniger als 8 h bis zum Tod.
+    const idle = (x) => now - (x.u || 0) >= IDLE_MS;
+    const first = (x) => x.at && !x.s && x.at <= now && idle(x);
+    const last = (x) => x.s && !x.s2 && x.d && x.d > now && x.d - now < 8 * 3600000 && idle(x);
+    const todo = list.filter((x) => first(x) || last(x));
+    const done = new Set(), done2 = new Set(), gone = new Set();
     for (const x of todo) {
       due++;
-      const nm = NAMES[x.sp] || 'Delfino';
-      const payload = JSON.stringify({ title: nm + ' braucht dich!', body: 'Es geht ihm richtig schlecht – schau schnell nach ihm.', url: './', tag: 'delfino-alarm' });
-      try { await webpush.sendNotification({ endpoint: x.e, keys: x.k }, payload, { TTL: 6 * 3600 }); done.add(x.id); sent++; }
+      const nm = NAMES[x.sp] || 'Delfino', h = x.d ? Math.round((x.d - now) / 3600000) : 0, isLast = !first(x);
+      const body = isLast ? 'Letzte Chance! In ' + Math.max(1, h) + ' Stunden ist es zu spaet.'
+        : h >= 2 ? 'Ohne dich haelt er nur noch etwa ' + h + ' Stunden durch.' : 'Es geht ihm richtig schlecht – schau schnell nach ihm.';
+      const payload = JSON.stringify({ title: nm + ' braucht dich!', body: body.replace('haelt', 'hält').replace('spaet', 'spät'), url: './', tag: 'delfino-alarm' });
+      try { await webpush.sendNotification({ endpoint: x.e, keys: x.k }, payload, { TTL: 6 * 3600 }); (isLast ? done2 : done).add(x.id); sent++; }
       catch (e) { if (e.statusCode === 404 || e.statusCode === 410) { gone.add(x.id); dead++; } else console.log('Fehler', e.statusCode || '', (e.body || e.message || '').toString().slice(0, 120)); }
     }
-    if (!done.size && !gone.size) { if (!doc.data.full) break; continue; }
+    if (!done.size && !done2.size && !gone.size) { if (!doc.data.full) break; continue; }
     for (let tries = 0; tries < 4; tries++) {   // markieren (gesendet) bzw. abgelaufene Anmeldungen entfernen; bei Konflikt frisch laden
       const cur = Array.isArray(doc.data.a) ? doc.data.a : [];
-      const next = cur.filter((x) => !gone.has(x.id)).map((x) => (done.has(x.id) && x.at && x.at <= now ? Object.assign({}, x, { s: 1 }) : x));
+      const next = cur.filter((x) => !gone.has(x.id)).map((x) => (done.has(x.id) && x.at && x.at <= now ? Object.assign({}, x, { s: 1 }) : done2.has(x.id) && x.s ? Object.assign({}, x, { s2: 1 }) : x));
       if (await save(doc, Object.assign({}, doc.data, { a: next }))) break;
       doc = await loadDoc(id);
     }

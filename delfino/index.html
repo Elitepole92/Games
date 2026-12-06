@@ -109,7 +109,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 <p class="hint" id="hint">Tipp: In Safari über Teilen → „Zum Home-Bildschirm“ wird Delfino zur App. Das Spiel zählt anonym mit (ohne Namen, ohne Cookies).</p>
 <script>
 const FW_VERSION = 0;
-const FW_NAME = '3.5.0';
+const FW_NAME = '3.5.1';
 // ===== TAMA CORE (Logik + Zeichnen, 135x240 hochkant) – identisch mit dem Sketch =====
 const rgb = (r, g, b) => ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
 const C = {
@@ -1367,12 +1367,16 @@ SET_ROWS = [0, 1, 2, 3, 7, 8]; MANUAL_PHONE = true;   // Handy: neues Spiel, Zei
     }
     return j;
   }
-  const ALARM_HP = 25;   // "fast tot": Gesundheit unter 25 %
-  function alarmTime() {   // App jetzt zu: wann waere es so weit? (wie beim Nachholen: Tier schlaeft, 10 s je Schritt, hoechstens eine Woche)
-    if (S.dead) return 0;
-    const c = JSON.parse(JSON.stringify(S));
-    for (let i = 1; i <= 60480; i++) { c.now += 10; c.sleeping = true; step(c); if (c.dead || c.health < ALARM_HP) return Date.now() + i * 10000; }
-    return 0;
+  const ALARM_HP = 25, LEAD_MS = 24 * 3600000;   // warnen, sobald es "fast tot" waere – spaetestens aber 24 h vor dem Tod
+  function alarmTimes() {   // App jetzt zu: wann waere es so weit? (wie beim Nachholen: Tier schlaeft, 10 s je Schritt, hoechstens eine Woche)
+    if (S.dead) return { at: 0, d: 0 };
+    const c = JSON.parse(JSON.stringify(S)), t0 = Date.now(); let low = 0;
+    for (let i = 1; i <= 60480; i++) {
+      c.now += 10; c.sleeping = true; step(c);
+      if (!low && c.health < ALARM_HP) low = t0 + i * 10000;
+      if (c.dead) { const d = t0 + i * 10000; return { at: Math.max(t0, Math.min(low || d, d - LEAD_MS)), d }; }
+    }
+    return { at: low, d: 0 };   // stirbt innerhalb einer Woche nicht
   }
   let alarmBusy = false;
   async function upsertAlarm() {   // eigenen Eintrag (per Geraete-Kennung) in delfialarm00, 01, … ersetzen oder anhaengen
@@ -1381,7 +1385,7 @@ SET_ROWS = [0, 1, 2, 3, 7, 8]; MANUAL_PHONE = true;   // Handy: neues Spiel, Zei
     try {
       const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
       if (!sub) return;
-      const j = sub.toJSON(), rec = { id: DEVID, e: j.endpoint, k: j.keys, at: alarmTime(), sp: S.species, u: Date.now(), s: 0 };
+      const j = sub.toJSON(), al = alarmTimes(), rec = { id: DEVID, e: j.endpoint, k: j.keys, at: al.at, d: al.d, sp: S.species, u: Date.now(), s: 0, s2: 0 };
       for (let p = 0; p < 100; p++) {
         const id = 'delfialarm' + String(p).padStart(2, '0'); let full = false, done = false;
         for (let tries = 0; tries < 4 && !done; tries++) {
