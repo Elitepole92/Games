@@ -10,6 +10,7 @@ die aus der Version berechnet wird (3.4.2 = 30402) – also fuer jedes Update di
 „Build“ unten = Nummer der alten Releases im Repo Elitepole92/delfino (v1 … v20).
 
 ## 3 – Spiel neu abgestimmt
+- **3.6.0** Stick-Launcher: ist er installiert, heisst Einstellungen -> Update "Apps" und fuehrt zurueck in den Launcher (der macht dann die Updates); Notfall: B beim Einschalten halten
 - **3.5.2** Empfangsbestaetigung fuer Push: gesendete Alarme und angekommene Nachrichten stehen in der Statistik
 - **3.5.1** Alarm kommt rechtzeitig: spaetestens 24 h vor dem Tod (mit Restzeit), zweite Nachricht unter 8 h – GitHub startet die Alarm-Action nur alle paar Stunden
 - **3.5.0** Echte Push-Nachrichten (wie Medienhamster): von Hand per Action, und automatisch, wenn das Tier ohne Betreuung fast tot ist

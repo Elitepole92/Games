@@ -4,7 +4,7 @@
 |---|---|---|
 | `medienhamster/` | **Medienhamster 3D** – 3D-Backstage-Abenteuer mit dem Medienhamster aus Backstage Brawl. Level 1 „Katakomben der Messe“ (ca. 450 m), Level 2 „Mainstage“ mit Endgegner „Der Rigger“. | v1.0 |
 | `backstage-rallye/` | **Backstage Rallye** – 2D-Rennen durch die Halle: Start auf dem Hubwagen, mit XP aufsteigen zum Stapler und Teleskopsteiger. Fahrer: ITler, Hallenmeister, Medien Hamster, Headrigger. 1 Spieler gegen CPU, 2 Spieler im Split-Screen, Touch fürs iPhone/iPad. Läuft auch per `file://`. | v1.0 |
-| `delfino/` | **Delfino** – Pixel-Tamagotchi (Delfino, Orki, Schildi; der Medien Hamster ist versteckt) für Handy und M5StickS3. Offline spielbar, Mitteilungen, anonyme Statistik. Firmware für den Stick unter `delfino/firmware/`. | 3.5.2 |
+| `delfino/` | **Delfino** – Pixel-Tamagotchi (Delfino, Orki, Schildi; der Medien Hamster ist versteckt) für Handy und M5StickS3. Offline spielbar, Mitteilungen, anonyme Statistik. Firmware für den Stick unter `delfino/firmware/`. | 3.6.0 |
 
 Jedes Spiel liegt in einem eigenen Unterordner und ist unter `https://elitepole92.github.io/Games/<ordner>/` erreichbar.
 Lokal testen: Ordner mit einem kleinen Webserver öffnen, z. B. `npx serve .`, dann `/medienhamster/` aufrufen (ES-Module brauchen einen Server, `file://` geht nicht).

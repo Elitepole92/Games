@@ -1,6 +1,8 @@
 // Delfino - Tamagotchi fuer den M5StickS3 (M5Unified), hochkant
 // Taste A (vorne) = ausfuehren, Taste B (Seite) = weiter, B lang = Einstellungen.
 // Updates holt sich der Stick per WLAN von GitHub (Einstellungen -> Update).
+// Mit dem Stick-Launcher (github.com/Elitepole92/stick-launcher) heisst der Punkt "Apps" und fuehrt
+// zurueck in den Launcher, der dann die Updates macht. Notfall: beim Einschalten B halten.
 #include <M5Unified.h>
 #include <Preferences.h>
 #include <math.h>
@@ -16,6 +18,7 @@
 #define FW_NAME "dev"            // sichtbare Version, kommt aus delfino/VERSION
 #endif
 #define DREHUNG 0               // steht das Bild auf dem Kopf: 2 eintragen
+static bool gLauncher = false;   // Stick-Launcher installiert (wird in setup() erkannt)
 static const char* UPDATE_URL = "https://github.com/Elitepole92/Games/releases/download/delfino-firmware/";   // festes Release, wird bei jeder Version erneuert
 
 static inline uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) { return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3); }
@@ -86,7 +89,7 @@ struct Tama {
   int32_t sndStart;
   int species, speed, vol, sens;   // Einstellungen: Tier, Zeitraffer 0..2 (1x/10x/50x), Lautstaerke 0..3, Sensoren 0..3
   int ui, uiSel;                // Bildschirm: 0 Spiel, 1 Einstellungen, 2 Tierwahl, 3 WLAN, 4 Update
-  int req;                      // Auftrag an die Hauptschleife: 1 WLAN einrichten, 2 Update
+  int req;                      // Auftrag an die Hauptschleife: 1 WLAN einrichten, 2 Update, 3 aus, 4 Launcher
   int batt; bool chg, wifiOk;   // vom Stick gemeldet
   int netState, netPct, netErr; // Fortschritt WLAN/Update
   uint32_t messT;               // Medien Hamster: Art der Unordnung je Platz (2 Bit: Kabel, Becher, Konfetti)
@@ -339,7 +342,7 @@ static void pressOk(int32_t t) {
     else if (S.uiSel == 3) S.sens = (S.sens + 1) % 4;
     else if (S.uiSel == 4) { S.ui = 6; S.uiSel = 1; }   // Akku-Seite, Auswahl steht auf Zurueck
     else if (S.uiSel == 5) { S.ui = 3; S.req = 1; S.netState = 0; }
-    else if (S.uiSel == 6) { S.ui = 4; S.req = 2; S.netState = 1; S.netPct = 0; S.netErr = 0; }
+    else if (S.uiSel == 6) { if (gLauncher) S.req = 4; else { S.ui = 4; S.req = 2; S.netState = 1; S.netPct = 0; S.netErr = 0; } }   // mit Launcher: dorthin, der macht die Updates
     else if (S.uiSel == 7) { S.ui = 7; S.uiSel = 0; S.man = 0; }   // Anleitung
     else if (S.uiSel == 8) S.ui = 0;
     else if (S.uiSel == SET_N) { S.ui = 5; S.ballAns = -1; }
@@ -939,6 +942,7 @@ static void drawSettings(int32_t t) {
     if (r == 8) { backRow(y, sel, 22); continue; }
     R(3, y, 129, 22, sel ? C_SEL : C_PANEL);
     if (r == 0) T("Neu", 8, y + 5, 2, fg);   // neues Spiel
+    else if (r == 6 && gLauncher) T("Apps", 8, y + 5, 2, fg);   // zurueck in den Launcher
     else iconK(ids[r], 8 + (20 - kW(ids[r], 3, 2)) / 2, y + (24 - kH(ids[r], 3, 2)) / 2, 3, 2, fg);
     if (r == 0) { if (S.species == 3) { gkn = 1; gkd = 6; drawPet(3, 104, y + 17, M_HAPPY, false, false, t, A_NONE, 0, false); } else { gkn = 1; gkd = 4; drawPet(S.species, 104, y + 14, M_HAPPY, false, false, t, A_NONE, 0, false); } }
     else if (r == 1) { const char* v = S.speed == 0 ? "1x" : (S.speed == 1 ? "10x" : "50x"); T(v, 128 - tw(v, 2), y + 4, 2, fg); }
@@ -949,7 +953,7 @@ static void drawSettings(int32_t t) {
       if (S.chg) iconK(I_BOLT, x - 13, y + 6, 3, 2, sel ? C_BG : C_SEL);
     }
     else if (r == 5) iconK(S.wifiOk ? I_CHECK : I_CROSSX, 112, y + 7, 3, 2, sel ? C_BG : (S.wifiOk ? C_OK : C_LOW));
-    else if (r == 6) { char b[12]; snprintf(b, sizeof(b), "v%s", FW_NAME); T(b, 128 - tw(b, 2), y + 4, 2, fg); }
+    else if (r == 6 && !gLauncher) { char b[12]; snprintf(b, sizeof(b), "v%s", FW_NAME); T(b, 128 - tw(b, 2), y + 4, 2, fg); }
   }
   const char* cr = "(c) 2026 Daniel Lassak";
   T(cr, (W - tw(cr, 1)) / 2 + 1, 220, 1, S.uiSel == SET_N ? C_SEL : C_DIM);
@@ -1235,6 +1239,24 @@ static void apStart() {
 }
 static void apStop() { if (!apOn) return; web.stop(); dns.stop(); WiFi.softAPdisconnect(true); WiFi.mode(WIFI_OFF); apOn = false; }
 
+// ---- Stick-Launcher: gibt es ihn, fuehrt "Apps" dorthin zurueck ----
+static bool launcherInstalled() {   // fester "factory"-Bereich + Kennung, die der Launcher setzt
+  if (!esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, nullptr)) return false;
+  if (!prefs.begin("launcher", true)) return false;
+  bool ok = prefs.getUChar("inst", 0) == 1; prefs.end(); return ok;
+}
+static void launcherStart() {       // Neustart in den Launcher
+  const esp_partition_t* f = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, nullptr);
+  if (f && esp_ota_set_boot_partition(f) == ESP_OK) { delay(100); esp_restart(); }
+}
+static void launcherBootKey() {     // Notfall: B beim Einschalten 1,5 s halten -> Launcher
+  if (esp_reset_reason() == ESP_RST_DEEPSLEEP || !launcherInstalled()) return;
+  M5.update(); if (!M5.BtnB.isPressed()) return;
+  uint32_t t0 = millis();
+  while (millis() - t0 < 1500) { delay(20); M5.update(); if (!M5.BtnB.isPressed()) return; }
+  launcherStart();
+}
+
 // ---- Update von GitHub holen ----
 static void updFail(int code) { S.netState = 4; S.netErr = code; WiFi.disconnect(true); WiFi.mode(WIFI_OFF); setCpuFrequencyMhz(80); }
 static void doUpdate() {
@@ -1270,6 +1292,8 @@ void setup() {
   WiFi.persistent(false); WiFi.mode(WIFI_OFF);   // Funk aus, bis er gebraucht wird
   esp_ota_mark_app_valid_cancel_rollback();      // diese Version laeuft: behalten
   M5.Display.setRotation(DREHUNG);
+  launcherBootKey();                             // B beim Einschalten halten -> Launcher
+  gLauncher = launcherInstalled();
   cv.setColorDepth(16);
   cv.createSprite(W, H);
   if (!loadState()) { newEgg(esp_random()); S.ui = 2; S.first = 1; S.man = 1; }   // erster Start: erst ein Tier waehlen
@@ -1317,6 +1341,7 @@ void loop() {
     if (S.ui != 3) apStop();
   }
   if (S.req == 2) { S.req = 0; doUpdate(); lastTick = millis(); }
+  if (S.req == 4) { S.req = 0; saveState(); launcherStart(); }   // zurueck in den Launcher
   if (S.req == 3) { S.req = 0; saveState(); M5.Display.setBrightness(0); M5.Display.sleep(); M5.Power.powerOff(); delay(500); deepSleepNow(); }   // ganz aus (haengt er am Kabel: Tiefschlaf)
   // Zeit (mit Zeitraffer): jede Sekunde ein Spielschritt, die Uhr laeuft mit
   uint32_t tickMs = TICK_MS[S.speed];
